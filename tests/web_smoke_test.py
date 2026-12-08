@@ -479,17 +479,23 @@ def scenario(win):
         check("計測値: 元素の列は Nb まで横にスクロールせず見える", wait_for(lambda: js(fit)[0] <= js(fit)[1]), js(fit))
         row_h = "document.querySelector('#values-table .vt-body .vt-row').offsetHeight"
         flat = js(row_h)
-        js("document.getElementById('values-err-box').click()")
-        check("計測値: 「エラー値」を入れると行が 2 段になり、下の段に灰色の誤差",
+        js("document.getElementById('values-err').click()")
+        check("計測値: 「誤差」を押し込むと行が 2 段になり、下の段に灰色の誤差",
               wait_for(lambda: js(row_h) == 36) and flat == 24
               and js("document.querySelector('#values-table .vt-cell.two small') !== null")
               and js("getComputedStyle(document.querySelector('#values-table .vt-cell.two small')).color") == rgb(UI.VALUES_ERR_FG)
               and wait_for(lambda: storage.load_settings(settings).get("values_err") is True), (flat, js(row_h)))
-        js("document.getElementById('values-err-box').click()")
-        check("計測値: チェックを外すと 1 段に戻る", wait_for(lambda: js(row_h) == 24 and not js("document.querySelector('#values-table .vt-cell.two')")))
+        js("document.getElementById('values-err').click()")
+        check("計測値: もう一度押すと 1 段に戻る", wait_for(lambda: js(row_h) == 24 and not js("document.querySelector('#values-table .vt-cell.two')")))
         js("document.querySelector('#values-views button[data-view=rows]').click()")
         check("計測値: 各行表示の見出しは押せない", wait_for(lambda: js("!document.querySelector('#values-table .vt-h.switch')")))
+        shown = lambda: js("['ledger-folder','ledger-path','values-views','values-err','values-unit'].filter(i => document.getElementById(i).offsetParent).join()")
+        check("計測値: 表示の設定は計測値のときだけ右端に出す(測定ごと / 資料ごと・誤差)",
+              shown() == "values-views,values-err,values-unit"
+              and js("[...document.querySelectorAll('#values-views button')].map(b => b.textContent).join()") == "測定ごと,資料ごと"
+              and js("(h => Math.abs(h.getBoundingClientRect().right - document.getElementById('values-err').getBoundingClientRect().right) < 2)(document.querySelector('#pane-ledger .head'))"), shown())
         js("document.querySelector('#ledger-tabs button[data-tab=ledger]').click()")
+        check("台帳: 保存先は台帳のときだけ右端に出す", shown() == "ledger-folder,ledger-path", shown())
         check("台帳: 保存先のフォルダを見出しの行に出す", L()["folder"] == os.path.abspath(am.TRACER_DIR)
               and js("document.getElementById('ledger-path').textContent") == os.path.abspath(am.TRACER_DIR))
 

@@ -132,7 +132,7 @@ function addLine(box, text) {
   if (stick) e.scrollTop = e.scrollHeight;
 }
 function showTab(name) {
-  for (const b of document.querySelectorAll("#pane-log .tabs button")) b.classList.toggle("on", b.dataset.tab === name);
+  for (const b of document.querySelectorAll("#log-tabs button")) b.classList.toggle("on", b.dataset.tab === name);
   $("log").hidden = name !== "log"; $("alert").hidden = name !== "alert";
 }
 const hhmm = () => new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
@@ -144,7 +144,7 @@ app.on("alert", ([title, desc]) => {
   showTab("alert");
 });
 app.on("select_log", () => showTab("log"));
-for (const b of document.querySelectorAll("#pane-log .tabs button")) b.addEventListener("click", () => showTab(b.dataset.tab));
+for (const b of document.querySelectorAll("#log-tabs button")) b.addEventListener("click", () => showTab(b.dataset.tab));
 
 // ---- 本体画面: 届いた画面を映し、クリックを機器の px にして返す。つながっていない間は一覧・「接続」・案内の文
 const screen = $("screen"), ctx = screen.getContext("2d");

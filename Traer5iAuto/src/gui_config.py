@@ -144,7 +144,7 @@ class UI:
     DEVICE_FAILED = "つながりませんでした\n電源と USB を確認してください"
     RECONNECT_NOTE = "同じ機器がつながれば自動でつなぎ直します"   # 切れたときのアラートの説明(照射の前なら続きから、照射の途中なら結果を読んで終える)
     LBL_LEDGER = "計測台帳"
-    TAB_LOG, TAB_ALERTS = "ログ", "アラート"      # 左下のタブ。アラートが来たらアラートのタブを開き、件数を出す
+    TAB_LOG, TAB_ALERTS = "ログ", "アラート"      # 左下の切り替えボタン。アラートが来たらアラートのタブを開き、件数を出す
     LAST_RESULT = "前回 {end}({min:.1f} 分)"     # 測定の後、状態の説明の後ろに付ける
     REQUIRED_MARK = " *"            # 計測情報の必須項目の見出しに付ける印
     # 機器の画面(左の列の下): 機器へ直接つないで受け取った画面を表示し、クリックを送る(device_core.DeviceWatch)
@@ -261,7 +261,7 @@ class UI:
     TAB_VALUES = "計測値"
     VALUES_ELEMENTS = ("K", "Ca", "Ti", "Mn", "Fe", "Zn", "Rb", "Sr", "Y", "Zr", "Nb")   # 出す元素(この順。Err は同じ順で末尾)
     VALUES_HEAD = ("ID", "subID", "No", "モード")             # 先頭の列(各行・セットで同じ。2026-12-08 ユーザーの判断)
-    VALUES_VIEWS = (("rows", "各行"), ("sets", "セット"))
+    VALUES_VIEWS = (("rows", "測定ごと"), ("sets", "資料ごと"))   # 1 行の単位(中の名前は rows / sets。2026-12-08 ユーザーの判断)
     VALUES_SCALE = 10000                                    # 結果表の値(%)に掛けて ppm で出す。結果表は小数 4 桁なので ppm は整数(2026-12-08 ユーザーの判断)
     VALUES_UNIT = "単位 ppm"                                # 表の上に出す単位
     VALUES_LOD, VALUES_NONE = "LOD", "-"                    # < LOD は「LOD」、そのモードで測れない元素・結果表に無い回は「-」
@@ -270,14 +270,14 @@ class UI:
     VALUES_SWITCH_TIP = "{el}: クリックで使用モードを切り替える"   # セット表示の、切り替えられる元素の見出しにマウスを乗せたときの説明
     VALUES_MODE_TONES = {"Obsidian": _BLUE, "Mudrock Air": _GREEN}   # モードの欄の札の (地, 字): Obs は薄い青・Mud は薄い緑(2026-12-08 ユーザーの判断)
     VALUES_MODE_TONE_OTHER = _GRAY                           # ほかのモードの札
-    VALUES_ERR_LABEL = "エラー値"                            # 誤差を下の段に出すチェック
+    VALUES_ERR_LABEL = "誤差"                                # 誤差を下の段に出す押し込みボタン
     VALUES_ERR_FG = "#888780"                               # その誤差の字
     VALUES_NO_JOIN = "・"                                    # セット表示の No の区切り
     VALUES_WARN_MARK = "⚠"                                  # モードの欄に付ける注意の印(マウスを乗せると理由)
     VALUES_DUP = "重複"                                      # 組に同じモードが 2 行以上(そのモードの値は出さない)
     VALUES_MISMATCH = "モード不一致"                          # 台帳と結果表でモードが違う行がある(その行の値は出さない)
-    VALUES_LOCKED = "計測中はセット表示にできません"           # セット表示のボタンを押せない間の説明
-    VALUES_HINT = ((None, (("swap", "見出しをクリック 使用モード(セット表示の元素)"), ("multi", "Shift / Ctrl 複数選択"))),)
+    VALUES_LOCKED = "計測中は資料ごとの表示にできません"       # そのボタンを押せない間の説明
+    VALUES_HINT = ((None, (("swap", "見出しをクリック 使用モード(資料ごとの表示の元素)"), ("multi", "Shift / Ctrl 複数選択"))),)
     HINT_TARGETS = {"head": "見出し", "row": "行"}   # 説明の札の文字
     HINT_ICON_COLOR = "#888780"     # 説明の印(線の絵)の色
     LOCK_COLOR = "#888780"          # 台帳の見出しの、編集できない列の鍵の印(線の絵)の色

@@ -189,17 +189,17 @@ button.main:disabled { cursor: default; }
 .menu div:hover:not(.off) { background: var(--sel-bg); }
 .menu div.off { color: #aaa; }
 .menu hr { border: none; border-top: 1px solid #e0e0e0; margin: 2px 0; }
-.tabs { display: flex; gap: 2px; }
-.tabs button { border: 1px solid var(--CTRL_BOX_LINE); border-bottom: none; background: #e9eaec; padding: 3px 12px; cursor: pointer; }
-.tabs button.on { background: #fff; }
-.head .tabs { margin-bottom: -1px; }
-.seg { display: inline-flex; border: 1px solid var(--tool-line); }
-.seg button { border: 0; background: var(--tool-bg); color: var(--tool-fg); padding: 1px 10px; cursor: pointer; }
+.seg { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--tool-line); }
+.seg[hidden] { display: none; }
+.seg button + button { border-left: 1px solid var(--tool-line); }
+.seg button:hover:not(:disabled):not(.on) { background: var(--tool-hover); }
+.seg button { border: 0; white-space: nowrap; background: var(--tool-bg); color: var(--tool-fg); padding: 1px 10px; cursor: pointer; }
 .seg button.on { background: var(--tool-bg-on); color: var(--tool-fg-on); }
 .seg button:disabled { opacity: .45; cursor: default; }
 .vt-h .mode { font-style: normal; font-size: 10px; margin-left: 3px; color: var(--COLOR_NOTE); }
-.err-chk { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
-.err-chk[hidden] { display: none; }
+.head .sp { flex: 1; }
+.head .note.side { flex: 0 1 auto; }        /* 右端に寄せる説明(長い保存先は詰める) */
+.head .tool { white-space: nowrap; flex: 0 0 auto; }
 .vt.tall .vt-body .vt-cell { line-height: 36px; }
 .vt.tall .vt-body .vt-cell.two { line-height: 17px; padding-top: 1px; }
 .vt-cell.two span, .vt-cell.two small { display: block; height: 17px; }

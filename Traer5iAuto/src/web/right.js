@@ -321,7 +321,7 @@ function setupValues(ui) {
     b.addEventListener("click", () => { if (!b.disabled) api().values_view(k); });
     return b;
   }));
-  $("values-err-box").addEventListener("change", e => api().values_err(e.target.checked));
+  $("values-err").addEventListener("click", () => { if (valuesData) api().values_err(!valuesData.show_err); });   // 押し込むと誤差を出す
   // 台帳の選択を計測値の表へ(連動)
   const ls = ledgerTable.opt.onSelect;
   ledgerTable.opt.onSelect = sel => {
@@ -340,7 +340,8 @@ app.on("values", d => {
   const same = valuesData && valuesData.view === d.view && sameKeys(valuesData.cols, d.cols) && JSON.stringify([valuesData.modes, valuesData.menu]) === JSON.stringify([d.modes, d.menu]);
   valuesData = d;
   if (!same) valuesTable.setColumns(valuesColumns(app.UI, d));
-  $("values-err-box").checked = d.show_err;
+  $("values-err").classList.toggle("on", d.show_err);
+  $("values-err").setAttribute("aria-pressed", d.show_err);
   valuesTable.opt.rowH = d.show_err ? 36 : 24;                  // 2 段のときは行を高くする
   $("values-table").classList.toggle("tall", d.show_err);
   valuesTable.setRows(d.rows.map(r => r.id), rid => d.byId[rid].cells);
