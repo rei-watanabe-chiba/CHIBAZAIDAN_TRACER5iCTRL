@@ -258,13 +258,14 @@ function showLedgerTab(name) {
 function valuesColumns(ui, d) {
   const widths = layout.values_col_widths || {};
   const modes = d.view === "sets";
+  const wide = modes ? Object.fromEntries([100, 70, 100, 80, 90].map((w, i) => [ui.VALUES_SET_HEAD[i], w])) : {};   // セット表示の先頭の列の幅
   return d.cols.map((name, i) => {
     const el0 = ui.VALUES_ELEMENTS.find(e => name === e || name === ui.VALUES_ERR.replace("{el}", e));
     const title = modes && el0 && name === el0 && d.modes[el0] ? [name, el("i", { className: "mode", textContent: modeShort(ui, d.modes[el0]) })] : name;
     const num = i >= d.n_head;
     return { key: d.view + ":" + name, title, align: num ? "right" : "left",
              width: Number.isInteger(widths[d.view + ":" + name]) ? widths[d.view + ":" + name]
-                                                           : name === ui.VALUES_SET_HEAD[3] ? 110 : headNeed(name, modes && el0 && name === el0 ? 28 : 0) + (num ? 14 : 0) };
+                                                           : wide[name] || headNeed(name, modes && el0 && name === el0 ? 28 : 0) + (num ? 14 : 0) };
   });
 }
 function setupValues(ui) {
@@ -272,7 +273,7 @@ function setupValues(ui) {
   valuesTable = new VTable($("values-table"), {
     rowH: 24, multi: true,
     rowClass: rid => { const r = valuesData && valuesData.byId[rid]; return r ? r.tag : ""; },
-    onSelect: sel => {                                          // 台帳の選択と連動(セット表示の行は、そのセットの台帳の行すべて)
+    onSelect: sel => {                                          // 台帳の選択と連動(セット表示の行は、その組の台帳の行すべて)
       if (syncing || !valuesData) return;
       syncing = true;
       ledgerTable.sel = new Set(sel.flatMap(k => valuesData.byId[k] ? valuesData.byId[k].rids : []));

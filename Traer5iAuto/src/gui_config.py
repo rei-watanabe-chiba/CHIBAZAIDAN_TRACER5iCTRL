@@ -262,16 +262,18 @@ class UI:
     VALUES_ELEMENTS = ("K", "Ca", "Ti", "Mn", "Fe", "Zn", "Rb", "Sr", "Y", "Zr", "Nb")   # 出す元素(この順。Err は同じ順で末尾)
     VALUES_ERR = "{el} Err"
     VALUES_HEAD = ("No", "モード", "ID", "状態")             # 各行表示の先頭の列(状態 = 台帳の 状態 と セット)
-    VALUES_SET_HEAD = ("セット", "ID", "状態", "回数")        # セット表示の先頭の列
+    VALUES_SET_HEAD = ("ID", "subID", "No", "モード", "状態")  # セット表示の先頭の列(組 = Database・ID・subID が同じ行)
     VALUES_VIEWS = (("rows", "各行"), ("sets", "セット"))
     VALUES_LOD, VALUES_NONE = "LOD", "-"                    # < LOD は「LOD」、そのモードで測れない元素・結果表に無い回は「-」
     VALUES_MODE_ORDER = ("Obsidian", "Mudrock Air")          # 元素ごとの使用モードの既定 = 候補のうち先に書いたもの(Obsidian 優先)
-    VALUES_MODE_SHORT = {"Obsidian": "Obs", "Mudrock Air": "Mud"}   # 見出しの札・回数の欄(無いモードは先頭 3 文字)
+    VALUES_MODE_SHORT = {"Obsidian": "Obs", "Mudrock Air": "Mud"}   # 見出しの札・セット表示のモードの欄(無いモードは先頭 3 文字)
     VALUES_MENU_TITLE = "使用モード"                         # 元素の見出しの右クリックのメニューの題(その下に候補のモード)
     VALUES_MENU_NONE = "(候補なし)"
-    VALUES_SET_NAME = "S{turn}"
+    VALUES_SET_JOIN = "・"                                   # セット表示の No の区切り
     VALUES_SET_DONE = "有効"
-    VALUES_SET_FAILED = "⚠ {n} 回失敗"
+    VALUES_SET_DUP = "⚠ 重複"                                # 組に同じモードが 2 行以上(そのモードの値は出さない)
+    VALUES_SET_MISMATCH = "⚠ モード不一致"                    # 台帳と結果表でモードが違う行がある(その行の値は出さない)
+    VALUES_SET_WARN = "⚠ {warn}"                             # 台帳の警告(LEDGER_WARN)
     VALUES_LOCKED = "計測中はセット表示にできません"           # セット表示のボタンを押せない間の説明
     VALUES_HINT = ((None, (("menu", "右クリック 使用モード(セット表示の元素の見出し)"), ("multi", "Shift / Ctrl 複数選択"))),)
     HINT_TARGETS = {"head": "見出し", "row": "行"}   # 説明の札の文字

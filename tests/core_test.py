@@ -263,15 +263,14 @@ try:
     cand = rf.candidates()
     check("計測値: 元素ごとの候補モード(Obsidian 優先の並び)。K・Ca・Ti は Mudrock Air だけ",
           cand["K"] == ["Mudrock Air"] and cand["Mn"] == ["Obsidian", "Mudrock Air"], cand)
-    check("計測値: 平均は LOD を除く・全部 LOD なら LOD・数が無ければ None",
-          rs.average([rec["3"], rec["4"]])[0]["K"] == 3.0 and rs.average([rec["3"], rec["4"]])[0]["Mn"] == "LOD"
-          and rs.average([rec["1"], rec["2"]])[0]["K"] is None and abs(rs.average([rec["1"], rec["2"]])[1]["Mn"] - 0.2) < 1e-9)
     check("計測値: 表の文字(LOD は「LOD」・無いは「-」・小数 4 桁)", rs.text("LOD") == "LOD" and rs.text(None) == "-" and rs.text(1.5) == "1.5000")
-    tid = book2.begin_turn({"Database": "", "ID": "A-1", "subID": ""}, ["Obsidian", "Obsidian", "Mudrock Air", "Mudrock Air"])
-    for no, mode in (("1", "Obsidian"), ("2", "Obsidian"), ("3", "Mudrock Air"), ("4", "Mudrock Air")):
+    tid = book2.begin_turn({"Database": "", "ID": "A-1", "subID": ""}, ["Obsidian", "Mudrock Air"])
+    for no, mode in (("1", "Obsidian"), ("3", "Mudrock Air")):
         book2.add_measurement(no, mode, {"ID": "A-1"}, turn=tid)
     book2.close_turn(tid)
-    book2.add_measurement("9", "Obsidian", {"ID": "B"})                                        # セットに入っていない行(結果表に無い)
+    book2.add_measurement("2", "Obsidian", {"ID": "A-1", "subID": "2"})                        # subID が違う = 別の組(セット番号なし)
+    book2.add_measurement("4", "Mudrock Air", {"ID": "A-1", "subID": "2"})
+    book2.add_measurement("9", "Obsidian", {"ID": "B"})                                        # 結果表に無い回
     p_rows = rs.values_payload(book2, rf, "rows", {}, False)
     cells = {r["cells"][0]: r["cells"] for r in p_rows["rows"]}
     n = len(UI.VALUES_ELEMENTS)
@@ -280,21 +279,32 @@ try:
           and p_rows["cols"][4 + n] == "K Err" and cells["3"][4] == "2.5000" and cells["1"][4] == "-" and cells["3"][7] == "LOD"
           and cells["9"][4:] == ["-"] * (2 * n) and cells["3"][3].startswith("S1-"), (p_rows["cols"], cells["3"]))
     p_sets = rs.values_payload(book2, rf, "sets", {}, False)
-    row = p_sets["rows"][0]["cells"]
-    check("計測値: セット表示 = セットごとに 1 行・元素ごとに使用モードの平均(既定は Obsidian 優先)",
-          p_sets["view"] == "sets" and len(p_sets["rows"]) == 1 and row[0] == "S1" and row[2] == UI.VALUES_SET_DONE
-          and row[3] == "Obs2 Mud2" and row[4] == "3.0000" and row[7] == "2.0000" and row[8] == "3.0000"
-          and p_sets["modes"]["K"] == "Mudrock Air" and p_sets["modes"]["Mn"] == "Obsidian", row)
-    check("計測値: Err も同じ順で末尾・元素と同じモードの平均",
-          row[4 + n] == "0.3000" and row[7 + n] == "0.2000", row)
+    got = [r["cells"] for r in p_sets["rows"]]
+    h = len(UI.VALUES_SET_HEAD)
+    check("計測値: セット表示 = Database・ID・subID が同じ行が 1 組(セット番号の無い行も)・平均せず使用モードの値",
+          p_sets["view"] == "sets" and [c[:h] for c in got[:2]] == [["A-1", "", "1・3", "Obs Mud", UI.VALUES_SET_DONE],
+                                                                   ["A-1", "2", "2・4", "Obs Mud", UI.VALUES_SET_DONE]]
+          and got[0][h] == "2.5000" and got[1][h] == "3.5000" and got[0][h + 3] == "1.0000" and got[1][h + 3] == "3.0000"
+          and p_sets["modes"]["K"] == "Mudrock Air" and p_sets["modes"]["Mn"] == "Obsidian", got)
+    check("計測値: Err も同じ順で末尾・元素と同じモードの値", got[0][h + n] == "0.2500" and got[0][h + 3 + n] == "0.1000", got[0])
+    check("計測値: 結果表に無い回の組は「-」", got[2][0] == "B" and got[2][h:] == ["-"] * (2 * n), got[2])
     p_pick = rs.values_payload(book2, rf, "sets", {"Mn": "Mudrock Air", "Fe": "Nothing"}, False)
     check("計測値: 元素ごとにモードを選べる(Mn を Mudrock Air に → LOD)・候補に無い選択は候補の先頭に戻す",
-          p_pick["rows"][0]["cells"][7] == "LOD" and p_pick["modes"]["Fe"] == "Obsidian", p_pick["rows"][0]["cells"])
-    book2.set_failed([next(iter(book2.rows))], "手動変更")
-    p_bad = rs.values_payload(book2, rf, "sets", {}, False)
-    check("計測値: 失敗の回はセットの平均から除き、状態に「⚠ 1 回失敗」・回数に数える",
-          p_bad["rows"][0]["cells"][2] == UI.VALUES_SET_FAILED.format(n=1) and p_bad["rows"][0]["cells"][3] == "Obs1 Mud2"
-          and p_bad["rows"][0]["cells"][4] == "3.0000", p_bad["rows"][0]["cells"])
+          p_pick["rows"][0]["cells"][h + 3] == "LOD" and p_pick["modes"]["Fe"] == "Obsidian", p_pick["rows"][0]["cells"])
+    dup = book2.add_measurement("7", "Obsidian", {"ID": "A-1", "subID": "2"})
+    d = rs.values_payload(book2, rf, "sets", {}, False)["rows"][1]
+    check("計測値: 組に同じモードが 2 行あれば「⚠ 重複」でそのモードの値は出さない(ほかのモードは出す)",
+          d["cells"][4] == UI.VALUES_SET_DUP and d["tag"] == "warn" and d["cells"][h + 3] == "-" and d["cells"][h] == "3.5000", d["cells"])
+    book2.set_failed([dup], "手動変更")
+    d = rs.values_payload(book2, rf, "sets", {}, False)["rows"][1]
+    check("計測値: 失敗の行は組の値にも No にも入れない(選択には含める)",
+          d["cells"][2] == "2・4" and d["cells"][4] == UI.VALUES_SET_DONE and d["cells"][h + 3] == "3.0000" and len(d["rids"]) == 3, d)
+    book2.delete([dup])
+    wrong = book2.add_measurement("7", "Mudrock Air", {"ID": "C"})                             # 結果表では 7 は Obsidian
+    d = rs.values_payload(book2, rf, "sets", {}, False)["rows"][-1]
+    check("計測値: 台帳と結果表でモードが違う行は「⚠ モード不一致」で値を出さない",
+          d["cells"][4] == UI.VALUES_SET_MISMATCH and d["cells"][h:] == ["-"] * (2 * n), d["cells"])
+    book2.delete([wrong])
     sel_sets = rs.values_payload(book2, rf, "sets", {}, False)
     tid2 = book2.begin_turn({"Database": "", "ID": "A-2", "subID": ""}, ["Obsidian"])
     book2.add_measurement("7", "Obsidian", {"ID": "A-2"}, turn=tid2)
@@ -303,9 +313,9 @@ try:
     check("計測値: 計測中(開いているセットがある間)はセット表示にできず各行表示・その回の値は空",
           p_live["view"] == "rows" and not p_live["can_sets"] and live_row["tag"] == "live" and live_row["cells"][4:] == [""] * (2 * n),
           (p_live["view"], live_row["cells"]))
-    check("計測値: 台帳の行を選ぶための rids(各行 = その行 1 つ / セット = そのセットの行すべて)",
+    check("計測値: 台帳の行を選ぶための rids(各行 = その行 1 つ / セット = その組の行すべて)",
           all(len(r["rids"]) == 1 for r in rs.values_payload(book2, rf, "rows", {}, False)["rows"])
-          and [len(r["rids"]) for r in sel_sets["rows"]] == [4], [len(r["rids"]) for r in sel_sets["rows"]])
+          and [len(r["rids"]) for r in sel_sets["rows"]] == [2, 2, 1], [len(r["rids"]) for r in sel_sets["rows"]])
     check("計測値: Results.csv が無ければ全部「-」(読めなくても落ちない)",
           rs.ResultsFile(os.path.join(tmp, "none")).load() == {})
 finally:
