@@ -265,7 +265,7 @@ class UI:
     VALUES_SET_HEAD = ("ID", "subID", "No", "モード", "状態")  # セット表示の先頭の列(組 = Database・ID・subID が同じ行)
     VALUES_VIEWS = (("rows", "各行"), ("sets", "セット"))
     VALUES_LOD, VALUES_NONE = "LOD", "-"                    # < LOD は「LOD」、そのモードで測れない元素・結果表に無い回は「-」
-    VALUES_MODE_ORDER = ("Obsidian", "Mudrock Air")          # 元素ごとの使用モードの既定 = 候補のうち先に書いたもの(Obsidian 優先)
+    VALUES_MODE_ORDER = ("Obsidian", "Mudrock Air")          # 使用モードに選べるのはこの 2 つだけ。既定 = 候補のうち先に書いたもの(Obsidian 優先)
     VALUES_MODE_SHORT = {"Obsidian": "Obs", "Mudrock Air": "Mud"}   # 見出しの札・セット表示のモードの欄(無いモードは先頭 3 文字)
     VALUES_MENU_TITLE = "使用モード"                         # 元素の見出しの右クリックのメニューの題(その下に候補のモード)
     VALUES_MENU_NONE = "(候補なし)"

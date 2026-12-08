@@ -84,14 +84,13 @@ class ResultsFile:
         return self.records
 
     def candidates(self) -> dict[str, list[str]]:
-        """元素 -> その元素を測れるモード(Results.csv の見出しにその元素がある)。UI.VALUES_MODE_ORDER の順、あとは名前順"""
+        """元素 -> その元素を測れるモード(Results.csv の見出しにその元素がある)。UI.VALUES_MODE_ORDER のモードだけを、その順で"""
         have: dict[str, set] = {el: set() for el in UI.VALUES_ELEMENTS}
         for r in self.records.values():
             for el in r["elements"]:
-                if r["app"]:
+                if r["app"] in UI.VALUES_MODE_ORDER:
                     have[el].add(r["app"])
-        order = {m: i for i, m in enumerate(UI.VALUES_MODE_ORDER)}
-        return {el: sorted(ms, key=lambda m: (order.get(m, len(order)), m)) for el, ms in have.items()}
+        return {el: [m for m in UI.VALUES_MODE_ORDER if m in ms] for el, ms in have.items()}
 
 
 def text(v) -> str:

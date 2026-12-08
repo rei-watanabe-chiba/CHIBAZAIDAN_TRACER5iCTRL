@@ -263,6 +263,9 @@ try:
     cand = rf.candidates()
     check("計測値: 元素ごとの候補モード(Obsidian 優先の並び)。K・Ca・Ti は Mudrock Air だけ",
           cand["K"] == ["Mudrock Air"] and cand["Mn"] == ["Obsidian", "Mudrock Air"], cand)
+    rf2 = rs.ResultsFile(vdir)
+    rf2.records = {str(i): {"app": m, "elements": {"Mn"}} for i, m in enumerate(("Glass Dual", "Mudrock Air", "Precious Metals 2"))}
+    check("計測値: 使用モードの候補は Obsidian と Mudrock Air だけ", rf2.candidates()["Mn"] == ["Mudrock Air"], rf2.candidates()["Mn"])
     check("計測値: 表の文字(LOD は「LOD」・無いは「-」・小数 4 桁)", rs.text("LOD") == "LOD" and rs.text(None) == "-" and rs.text(1.5) == "1.5000")
     tid = book2.begin_turn({"Database": "", "ID": "A-1", "subID": ""}, ["Obsidian", "Mudrock Air"])
     for no, mode in (("1", "Obsidian"), ("3", "Mudrock Air")):
