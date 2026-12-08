@@ -71,10 +71,13 @@
   </section>
   <div class="sash" data-i="0"><i></i></div>
   <section class="pane" id="pane-ledger">
-    <div class="head"><h2 class="title" data-ui="LBL_LEDGER"></h2><button class="head-btn" id="ledger-folder" data-ui="BTN_SAVE_TO"></button>
-      <span class="note" id="ledger-path"></span></div>
+    <div class="head"><nav class="tabs" id="ledger-tabs"><button data-tab="ledger" class="on" data-ui="LBL_LEDGER"></button><button data-tab="values" data-ui="TAB_VALUES"></button></nav>
+      <button class="head-btn" id="ledger-folder" data-ui="BTN_SAVE_TO"></button><span class="note" id="ledger-path"></span>
+      <span class="seg" id="values-views" hidden></span><span class="note" id="values-note" hidden></span></div>
     <div class="tbl" id="ledger-table"></div>
     <div class="hint" id="ledger-hint"></div>
+    <div class="tbl" id="values-table" hidden></div>
+    <div class="hint" id="values-hint" hidden></div>
   </section>
   <div class="sash" data-i="1"><i></i></div>
   <section class="pane" id="pane-log">

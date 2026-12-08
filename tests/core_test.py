@@ -232,6 +232,82 @@ try:
     import storage
     name = rf"Local\Traer5iAuto_test_{os.getpid()}"
     check("二重起動: 1 つ目は起動でき、同じ印の 2 つ目は起動しない", storage.single_instance(name) and not storage.single_instance(name))
+    # ---------------------------------------------------------------- 計測値タブ(results_core)
+    import results_core as rs
+    vdir = os.path.join(tmp, "values")
+    book2 = lc.LedgerBook(vdir, os.path.join(tmp, "values_ledger.json"))
+    obs = "File #,DateTime,Application,ElapsedTime,Mn,Mn Err,Fe,Fe Err,Zn,Zn Err,Rb,Rb Err,Sr,Sr Err,Y,Y Err,Zr,Zr Err,Nb,Nb Err"
+    mud = ("File #,DateTime,Application,ElapsedTime,K,K Err,Ca,Ca Err,Ti,Ti Err,Mn,Mn Err,Fe,Fe Err,Zn,Zn Err,Rb,Rb Err,Sr,Sr Err,"
+           "Y,Y Err,Zr,Zr Err,Nb,Nb Err")
+    csv_text = "\n".join([
+        obs,
+        "1,04-24-2025 14:34,Obsidian,60,1.0,0.1,2.0,0.2,0.1,0.01,0.2,0.02,0.3,0.03,0.4,0.04,0.5,0.05,0.6,0.06",
+        "2,04-24-2025 14:36,Obsidian,60,3.0,0.3,4.0,0.4,0.1,0.01,0.2,0.02,0.3,0.03,0.4,0.04,0.5,0.05,0.6,0.06",
+        mud,
+        "3,04-24-2025 14:40,Mudrock Air,30,2.5,0.25,0.35,0.035,0.16,0.016,< LOD,0.001,0.4,0.04,0.003,0.0003,0.03,0.003,0.01,0.001,"
+        "0.004,0.0004,0.02,0.002,0.003,0.0003",
+        "4,04-24-2025 14:42,Mudrock Air,30,3.5,0.35,0.45,0.045,0.18,0.018,< LOD,0.002,0.6,0.06,0.005,0.0005,0.05,0.005,0.03,0.003,"
+        "0.006,0.0006,0.04,0.004,0.005,0.0005",
+        obs,
+        "7,04-24-2025 15:00,Obsidian,60,5.0,0.5,6.0,0.6,0.1,0.01,0.2,0.02,0.3,0.03,0.4,0.04,0.5,0.05,0.6,0.06",
+    ]) + "\n"
+    os.makedirs(vdir, exist_ok=True)
+    with open(os.path.join(vdir, "Results.csv"), "wb") as f:
+        f.write(("\ufeff" + csv_text).encode("utf-8"))
+    rf = rs.ResultsFile(vdir)
+    rec = rf.load()
+    check("計測値: 見出しの行が出るたびに列を読み替える(Obsidian の後に Mudrock Air、また Obsidian)",
+          set(rec) == {"1", "2", "3", "4", "7"} and rec["7"]["vals"]["Fe"] == 6.0 and rec["3"]["vals"]["K"] == 2.5, sorted(rec))
+    check("計測値: < LOD は LOD・そのモードの見出しに無い元素は None",
+          rec["3"]["vals"]["Mn"] == "LOD" and rec["1"]["vals"]["K"] is None and rec["1"]["errs"]["K"] is None)
+    cand = rf.candidates()
+    check("計測値: 元素ごとの候補モード(Obsidian 優先の並び)。K・Ca・Ti は Mudrock Air だけ",
+          cand["K"] == ["Mudrock Air"] and cand["Mn"] == ["Obsidian", "Mudrock Air"], cand)
+    check("計測値: 平均は LOD を除く・全部 LOD なら LOD・数が無ければ None",
+          rs.average([rec["3"], rec["4"]])[0]["K"] == 3.0 and rs.average([rec["3"], rec["4"]])[0]["Mn"] == "LOD"
+          and rs.average([rec["1"], rec["2"]])[0]["K"] is None and abs(rs.average([rec["1"], rec["2"]])[1]["Mn"] - 0.2) < 1e-9)
+    check("計測値: 表の文字(LOD は「LOD」・無いは「-」・小数 4 桁)", rs.text("LOD") == "LOD" and rs.text(None) == "-" and rs.text(1.5) == "1.5000")
+    tid = book2.begin_turn({"Database": "", "ID": "A-1", "subID": ""}, ["Obsidian", "Obsidian", "Mudrock Air", "Mudrock Air"])
+    for no, mode in (("1", "Obsidian"), ("2", "Obsidian"), ("3", "Mudrock Air"), ("4", "Mudrock Air")):
+        book2.add_measurement(no, mode, {"ID": "A-1"}, turn=tid)
+    book2.close_turn(tid)
+    book2.add_measurement("9", "Obsidian", {"ID": "B"})                                        # セットに入っていない行(結果表に無い)
+    p_rows = rs.values_payload(book2, rf, "rows", {}, False)
+    cells = {r["cells"][0]: r["cells"] for r in p_rows["rows"]}
+    n = len(UI.VALUES_ELEMENTS)
+    check("計測値: 各行表示 = 台帳の行ごと・先頭 No / モード / ID / 状態・元素 11 → Err 11 の順",
+          p_rows["view"] == "rows" and len(p_rows["rows"]) == 5 and p_rows["cols"][4:4 + n] == list(UI.VALUES_ELEMENTS)
+          and p_rows["cols"][4 + n] == "K Err" and cells["3"][4] == "2.5000" and cells["1"][4] == "-" and cells["3"][7] == "LOD"
+          and cells["9"][4:] == ["-"] * (2 * n) and cells["3"][3].startswith("S1-"), (p_rows["cols"], cells["3"]))
+    p_sets = rs.values_payload(book2, rf, "sets", {}, False)
+    row = p_sets["rows"][0]["cells"]
+    check("計測値: セット表示 = セットごとに 1 行・元素ごとに使用モードの平均(既定は Obsidian 優先)",
+          p_sets["view"] == "sets" and len(p_sets["rows"]) == 1 and row[0] == "S1" and row[2] == UI.VALUES_SET_DONE
+          and row[3] == "Obs2 Mud2" and row[4] == "3.0000" and row[7] == "2.0000" and row[8] == "3.0000"
+          and p_sets["modes"]["K"] == "Mudrock Air" and p_sets["modes"]["Mn"] == "Obsidian", row)
+    check("計測値: Err も同じ順で末尾・元素と同じモードの平均",
+          row[4 + n] == "0.3000" and row[7 + n] == "0.2000", row)
+    p_pick = rs.values_payload(book2, rf, "sets", {"Mn": "Mudrock Air", "Fe": "Nothing"}, False)
+    check("計測値: 元素ごとにモードを選べる(Mn を Mudrock Air に → LOD)・候補に無い選択は候補の先頭に戻す",
+          p_pick["rows"][0]["cells"][7] == "LOD" and p_pick["modes"]["Fe"] == "Obsidian", p_pick["rows"][0]["cells"])
+    book2.set_failed([next(iter(book2.rows))], "手動変更")
+    p_bad = rs.values_payload(book2, rf, "sets", {}, False)
+    check("計測値: 失敗の回はセットの平均から除き、状態に「⚠ 1 回失敗」・回数に数える",
+          p_bad["rows"][0]["cells"][2] == UI.VALUES_SET_FAILED.format(n=1) and p_bad["rows"][0]["cells"][3] == "Obs1 Mud2"
+          and p_bad["rows"][0]["cells"][4] == "3.0000", p_bad["rows"][0]["cells"])
+    sel_sets = rs.values_payload(book2, rf, "sets", {}, False)
+    tid2 = book2.begin_turn({"Database": "", "ID": "A-2", "subID": ""}, ["Obsidian"])
+    book2.add_measurement("7", "Obsidian", {"ID": "A-2"}, turn=tid2)
+    p_live = rs.values_payload(book2, rf, "sets", {}, False)
+    live_row = next(r for r in p_live["rows"] if r["cells"][0] == "7")
+    check("計測値: 計測中(開いているセットがある間)はセット表示にできず各行表示・その回の値は空",
+          p_live["view"] == "rows" and not p_live["can_sets"] and live_row["tag"] == "live" and live_row["cells"][4:] == [""] * (2 * n),
+          (p_live["view"], live_row["cells"]))
+    check("計測値: 台帳の行を選ぶための rids(各行 = その行 1 つ / セット = そのセットの行すべて)",
+          all(len(r["rids"]) == 1 for r in rs.values_payload(book2, rf, "rows", {}, False)["rows"])
+          and [len(r["rids"]) for r in sel_sets["rows"]] == [4], [len(r["rids"]) for r in sel_sets["rows"]])
+    check("計測値: Results.csv が無ければ全部「-」(読めなくても落ちない)",
+          rs.ResultsFile(os.path.join(tmp, "none")).load() == {})
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

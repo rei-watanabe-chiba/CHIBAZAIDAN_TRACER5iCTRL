@@ -191,6 +191,12 @@ button.main:disabled { cursor: default; }
 .tabs { display: flex; gap: 2px; }
 .tabs button { border: 1px solid var(--CTRL_BOX_LINE); border-bottom: none; background: #e9eaec; padding: 3px 12px; cursor: pointer; }
 .tabs button.on { background: #fff; }
+.head .tabs { margin-bottom: -1px; }
+.seg { display: inline-flex; border: 1px solid var(--tool-line); }
+.seg button { border: 0; background: var(--tool-bg); color: var(--tool-fg); padding: 1px 10px; cursor: pointer; }
+.seg button.on { background: var(--tool-bg-on); color: var(--tool-fg-on); }
+.seg button:disabled { opacity: .45; cursor: default; }
+.vt-h .mode { font-style: normal; font-size: 10px; margin-left: 3px; color: var(--COLOR_NOTE); }
 .logbox { flex: 1; min-height: 0; overflow: auto; background: #fff; border: 1px solid var(--CTRL_BOX_LINE);
           padding: 4px 8px; white-space: pre-wrap; font-family: Consolas, var(--FONT_FAMILY), monospace; font-size: 12px; }
 .logbox.alert { background: #fffbe6; }

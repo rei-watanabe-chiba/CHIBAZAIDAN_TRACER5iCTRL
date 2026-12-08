@@ -330,6 +330,20 @@ class Api:
         """「台帳から削除する」(画面の側で確かめてから)"""
         return self._do(self._app.ctl.ledger.delete, [str(i) for i in ids or []])
 
+    def values_view(self, view):
+        """計測値タブの 各行 / セット"""
+        def job():
+            if self._app.ctl.ledger.set_values_view(str(view)):
+                self._app.ctl._show_ledger(); self._app.ctl._save()
+        return self._do(job)
+
+    def values_mode(self, element, mode):
+        """計測値タブ(セット表示)の元素の使用モード"""
+        def job():
+            if self._app.ctl.ledger.set_values_mode(str(element), str(mode)):
+                self._app.ctl._show_ledger(); self._app.ctl._save()
+        return self._do(job)
+
     def open_folder(self):
         """「保存先」: 保存先のフォルダを開く(ファイルは開かない)"""
         os.startfile(os.path.abspath(self._app.ctl.ledger.folder))
@@ -337,7 +351,7 @@ class Api:
 
     def save_layout(self, layout):
         """段の境目の位置・台帳と資料一覧の列の幅を設定に保存する"""
-        keep = {k: v for k, v in dict(layout or {}).items() if k in ("right_split", "ledger_col_widths", "refs_col_widths")}
+        keep = {k: v for k, v in dict(layout or {}).items() if k in ("right_split", "ledger_col_widths", "refs_col_widths", "values_col_widths")}
         return self._do(self._app._save_settings, keep)
 
     # ---- 測定モード表
@@ -715,7 +729,7 @@ class WebApp:
     def hello(self) -> dict:
         s = load_settings(self.settings_path)
         return {"ui": ui_values(), "zoom": self.zoom, "frozen": FROZEN,
-                "layout": {k: s.get(k) for k in ("right_split", "ledger_col_widths", "refs_col_widths")}}
+                "layout": {k: s.get(k) for k in ("right_split", "ledger_col_widths", "refs_col_widths", "values_col_widths")}}
 
     def emit(self, kind, data=None, replace=False):
         self.bridge.emit(kind, data, replace)
@@ -797,6 +811,9 @@ class WebApp:
 
     def ledger(self, payload):
         self.emit("ledger", payload, replace=True)
+
+    def values(self, payload):
+        self.emit("values", payload, replace=True)
 
     def refs_data(self, data):
         self.emit("refs_data", data, replace=True)

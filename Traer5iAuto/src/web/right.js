@@ -4,6 +4,7 @@
 let infoLocked = false, infoValues = {}, roleMap = {};
 let refs = { cols: [], rows: [], lines: [], join: null, head: [] }, refsView = null, refsTable = null;
 let ledgerData = null, ledgerTable = null, layout = {};
+let valuesData = null, valuesTable = null, valuesTab = "ledger", syncing = false;
 const NUM = "#0";
 
 // ---- 小さな部品: 確かめる窓・右クリックのメニュー・文字の幅
@@ -219,7 +220,7 @@ function setupLedger(ui) {
   // 表の外のクリックで選択を外す(表の中・メニュー・確かめる窓は除く)。
   // 表は押した行を描き直すので e.target はもう画面に無いことがある。押したときの道筋(composedPath)で判断する
   addEventListener("mousedown", e => {
-    const inside = e.composedPath().some(n => n instanceof Element && n.matches("#ledger-table, #menu, dialog"));
+    const inside = e.composedPath().some(n => n instanceof Element && n.matches("#ledger-table, #values-table, #menu, dialog"));
     if (!inside) ledgerTable.clear();
   });
 }
@@ -240,6 +241,88 @@ app.on("ledger", d => {
   if (d.rows.length > before && (atEnd || !before)) ledgerTable.body.scrollTop = ledgerTable.body.scrollHeight;
   $("ledger-path").textContent = d.folder + (d.saved ? "" : `  ⚠未保存(${app.UI.LEDGER_FILE})`);
   $("ledger-path").title = d.folder;
+});
+
+
+// ---- 計測値タブ(台帳の行と Results.csv の値。表示 各行 / セット。セット表示は元素の見出しの右クリックで使用モードを選ぶ)
+const modeShort = (ui, m) => ui.VALUES_MODE_SHORT[m] || m.slice(0, 3);
+function showLedgerTab(name) {
+  valuesTab = name;
+  for (const b of document.querySelectorAll("#ledger-tabs button")) b.classList.toggle("on", b.dataset.tab === name);
+  const v = name === "values";
+  for (const id of ["ledger-table", "ledger-hint", "ledger-folder", "ledger-path"]) $(id).hidden = v;
+  for (const id of ["values-table", "values-hint", "values-views"]) $(id).hidden = !v;
+  $("values-note").hidden = !v || !$("values-note").textContent;
+  if (v && valuesTable) valuesTable.render(); else if (ledgerTable) ledgerTable.render();
+}
+function valuesColumns(ui, d) {
+  const widths = layout.values_col_widths || {};
+  const modes = d.view === "sets";
+  return d.cols.map((name, i) => {
+    const el0 = ui.VALUES_ELEMENTS.find(e => name === e || name === ui.VALUES_ERR.replace("{el}", e));
+    const title = modes && el0 && name === el0 && d.modes[el0] ? [name, el("i", { className: "mode", textContent: modeShort(ui, d.modes[el0]) })] : name;
+    const num = i >= d.n_head;
+    return { key: d.view + ":" + name, title, align: num ? "right" : "left",
+             width: Number.isInteger(widths[d.view + ":" + name]) ? widths[d.view + ":" + name]
+                                                           : name === ui.VALUES_SET_HEAD[3] ? 110 : headNeed(name, modes && el0 && name === el0 ? 28 : 0) + (num ? 14 : 0) };
+  });
+}
+function setupValues(ui) {
+  renderHint($("values-hint"), ui.VALUES_HINT, ui);
+  valuesTable = new VTable($("values-table"), {
+    rowH: 24, multi: true,
+    rowClass: rid => { const r = valuesData && valuesData.byId[rid]; return r ? r.tag : ""; },
+    onSelect: sel => {                                          // 台帳の選択と連動(セット表示の行は、そのセットの台帳の行すべて)
+      if (syncing || !valuesData) return;
+      syncing = true;
+      ledgerTable.sel = new Set(sel.flatMap(k => valuesData.byId[k] ? valuesData.byId[k].rids : []));
+      ledgerTable.anchor = [...ledgerTable.sel].pop() ?? null; ledgerTable.render();
+      syncing = false;
+    },
+    onHeadMenu: (key, e) => {
+      if (!valuesData || valuesData.view !== "sets") return;
+      const name = key.slice(key.indexOf(":") + 1);
+      const el0 = ui.VALUES_ELEMENTS.find(x => name === x || name === ui.VALUES_ERR.replace("{el}", x));
+      if (!el0) return;
+      const cand = valuesData.menu[el0] || [], cur = valuesData.modes[el0];
+      const items = [{ label: ui.VALUES_MENU_TITLE, off: true }, "-"];
+      items.push(...(cand.length ? cand.map(m => ({ label: (m === cur ? "✓ " : "　") + m, run: () => api().values_mode(el0, m) }))
+                                 : [{ label: ui.VALUES_MENU_NONE, off: true }]));
+      showMenu(e, items);
+    },
+    onResize: w => { layout.values_col_widths = { ...(layout.values_col_widths || {}), ...w }; api().save_layout({ values_col_widths: layout.values_col_widths }); },
+  });
+  for (const b of document.querySelectorAll("#ledger-tabs button")) b.addEventListener("click", () => showLedgerTab(b.dataset.tab));
+  $("values-views").replaceChildren(...ui.VALUES_VIEWS.map(([k, label]) => {
+    const b = el("button", { textContent: label }); b.dataset.view = k;
+    b.addEventListener("click", () => { if (!b.disabled) api().values_view(k); });
+    return b;
+  }));
+  // 台帳の選択を計測値の表へ(連動)
+  const ls = ledgerTable.opt.onSelect;
+  ledgerTable.opt.onSelect = sel => {
+    ls && ls(sel);
+    if (syncing || !valuesData) return;
+    syncing = true;
+    const have = new Set(sel);
+    valuesTable.sel = new Set(valuesData.rows.filter(r => r.rids.some(x => have.has(x))).map(r => r.id));
+    valuesTable.render();
+    syncing = false;
+  };
+}
+app.on("values", d => {
+  if (!valuesTable) return;
+  d.byId = Object.fromEntries(d.rows.map(r => [r.id, r]));
+  const same = valuesData && valuesData.view === d.view && sameKeys(valuesData.cols, d.cols) && JSON.stringify(valuesData.modes) === JSON.stringify(d.modes);
+  valuesData = d;
+  if (!same) valuesTable.setColumns(valuesColumns(app.UI, d));
+  valuesTable.setRows(d.rows.map(r => r.id), rid => d.byId[rid].cells);
+  for (const b of $("values-views").children) {
+    b.classList.toggle("on", b.dataset.view === d.view);
+    b.disabled = b.dataset.view === "sets" && !d.can_sets;
+  }
+  $("values-note").textContent = d.can_sets ? "" : app.UI.VALUES_LOCKED;
+  $("values-note").hidden = valuesTab !== "values" || d.can_sets;
 });
 
 // ---- 段の境目(3 段。高さの割合を設定に保存。窓の高さが変わっても割合のまま・最小の高さは守る)
@@ -322,6 +405,7 @@ function setupRight(ui, lay) {
   renderHint($("refs-hint"), ui.REF_HINT, ui); renderHint($("ledger-hint"), ui.LBL_LEDGER_HINT, ui);
   setupRefs(ui);
   setupLedger(ui);
+  setupValues(ui);
   setupSashes();
   fitPanes();
 }

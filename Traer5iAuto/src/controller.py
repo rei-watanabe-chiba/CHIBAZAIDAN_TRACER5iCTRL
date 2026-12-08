@@ -16,6 +16,7 @@ import lid_sensor
 from gui_config import CONTINUE_MODES, READY_STATES, START_MODES, UI
 from instrument_files import RESULTS, fetch_measurements, file_no, results_rows
 from ledger_core import LedgerBook, keys_of
+import results_core as rc
 from refs_core import RefBook
 from modes_core import PHASE_KEYS, default_times, issues as mode_issues, parse_phases, phase_count, phases_bad, saved_rows, total_text
 from shutdown import release_trigger
@@ -193,6 +194,9 @@ class LedgerModel:
         self.on_values = lambda: None                 # 欄の値が変わった(状態の欄の右・入力の検査)
         self.on_view = lambda: None                   # 台帳の表を映し直す(画面の側)
         self.log = lambda msg: None
+        self.results = rc.ResultsFile(folder)         # 計測値タブの元(保存先の Results.csv)
+        self.values_view = "rows"                     # 計測値タブの表示: rows(各行)/ sets(セット)
+        self.values_modes: dict[str, str] = {}        # 元素 -> 使用モード(セット表示。無い元素は候補の先頭)
 
     keys_of = staticmethod(keys_of)
 
@@ -229,6 +233,33 @@ class LedgerModel:
                      for c, _e in UI.LEDGER_COLS]
             rows.append({"id": rid, "cells": cells, "tag": tag, "locked": r["turn"] is not None and r["turn"] in live})
         return {"cols": UI.LEDGER_COLS, "rows": rows, "folder": os.path.abspath(self.folder), "saved": self.saved}
+
+    # ---- 計測値タブ(台帳の行と Results.csv を ファイル No で照らす。値は表示のためだけで、台帳には書かない)
+    def values_settings(self) -> dict:
+        return {"values_view": self.values_view, "values_modes": dict(self.values_modes)}
+
+    def restore_values(self, settings: dict):
+        v = (settings or {}).get("values_view")
+        self.values_view = v if v in dict(UI.VALUES_VIEWS) else "rows"
+        modes = (settings or {}).get("values_modes")
+        self.values_modes = {k: str(m) for k, m in modes.items() if k in UI.VALUES_ELEMENTS} if isinstance(modes, dict) else {}
+
+    def set_values_view(self, view: str) -> bool:
+        if view not in dict(UI.VALUES_VIEWS) or view == self.values_view:
+            return False
+        self.values_view = view
+        return True
+
+    def set_values_mode(self, element: str, mode: str) -> bool:
+        self.results.load()
+        if element not in UI.VALUES_ELEMENTS or mode not in self.results.candidates().get(element, []):
+            return False
+        self.values_modes[element] = mode
+        return True
+
+    def values_payload(self) -> dict:
+        """計測値タブの表(組み立ては results_core.values_payload)。計測中(開いているセットがある間)はセット表示にできない"""
+        return rc.values_payload(self.book, self.results, self.values_view, self.values_modes, self.locked)
 
     def set_cell(self, rid, col: str, value: str) -> bool:
         editable = next((e for c, e in UI.LEDGER_COLS if c == col), False)
@@ -452,7 +483,7 @@ class Controller:
         self.ledger = LedgerModel(am.TRACER_DIR, am.LEDGER_STORE, self._alert, on_rows=self._check_inputs,
                                   on_lock=self._lock_info)
         self.ledger.on_values = self._values_changed
-        self.ledger.on_view = lambda: self.view.ledger(self.ledger.payload())
+        self.ledger.on_view = self._show_ledger
         self.ledger.log = self._log
         self.refs = RefsModel(lambda d: self.view.refs_data(d), lambda v: self.view.refs_view(v), self._refs_use, self._alert,
                               on_roles=lambda: (self.view.roles(dict(self.refs.data.roles)), self._save()))
@@ -468,7 +499,8 @@ class Controller:
         self.ledger.set_values(settings.get("ledger_values"))
         self.refs.restore(settings.get("refs"))
         self.modes.load(settings.get("plan", UI.DEFAULT_PLAN))
-        self.view.ledger(self.ledger.payload())
+        self.ledger.restore_values(settings)
+        self._show_ledger()
         self._apply_locks()
         self._check_inputs()
         self._show_aside()
@@ -873,6 +905,7 @@ class Controller:
             link = dl.current_link() or dl.LINK
             saved, missing = fetch_measurements(folder, nos, **({"host": link.host, "source": link.source} if link else {}))
             self.post(self._log, f"取込 pdz {len(saved) - 1} 件・{RESULTS}")
+            self.post(self._show_ledger)                   # 計測値タブに Results.csv の値を映す
             if missing:
                 self.post(self._alert, *rules.alert_parts("pdz_missing", nos=", ".join(missing)))
         except Exception as e:
@@ -1055,13 +1088,17 @@ class Controller:
         append_log(f"[アラート] {title}" + (f" / {desc}" if desc else ""))
         self.view.alert(title, desc)
 
+    def _show_ledger(self):
+        self.view.ledger(self.ledger.payload())
+        self.view.values(self.ledger.values_payload())
+
     def _save(self):
         if not self._started:                          # 組み立てている途中(測定モード表を読む前など)は保存しない
             return
         try:
             self.save_settings({"plan": self.modes.plan(), "set_each": self.set_each, "apps": self.modes.apps,
                                 "phase_counts": self.modes.phase_counts, "ledger_values": self.ledger.current_values(),
-                                "refs": self.refs.settings(), "pass": self.pass_code.strip()})
+                                "refs": self.refs.settings(), "pass": self.pass_code.strip(), **self.ledger.values_settings()})
         except Exception:
             append_log("[設定を保存できない] " + traceback.format_exc(limit=2))
 
