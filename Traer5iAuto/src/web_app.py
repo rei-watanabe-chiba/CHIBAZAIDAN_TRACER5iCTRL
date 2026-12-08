@@ -337,6 +337,13 @@ class Api:
                 self._app.ctl._show_ledger(); self._app.ctl._save()
         return self._do(job)
 
+    def values_err(self, on):
+        """計測値タブの「エラー値」のチェック"""
+        def job():
+            if self._app.ctl.ledger.set_values_err(bool(on)):
+                self._app.ctl._show_ledger(); self._app.ctl._save()
+        return self._do(job)
+
     def values_mode(self, element, mode):
         """計測値タブ(セット表示)の元素の使用モード"""
         def job():

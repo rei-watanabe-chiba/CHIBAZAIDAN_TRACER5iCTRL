@@ -246,37 +246,56 @@ app.on("ledger", d => {
 
 // ---- 計測値タブ(台帳の行と Results.csv の値。表示 各行 / セット。セット表示は元素の見出しのクリックで使用モードを切り替える。切り替え先が無い元素は鍵の印)
 const modeShort = (ui, m) => ui.VALUES_MODE_SHORT[m] || m.slice(0, 3);
-const elementOf = (ui, name) => ui.VALUES_ELEMENTS.find(e => name === e || name === ui.VALUES_ERR.replace("{el}", e));   // 値・Err の列の元素
 function showLedgerTab(name) {
   valuesTab = name;
   for (const b of document.querySelectorAll("#ledger-tabs button")) b.classList.toggle("on", b.dataset.tab === name);
   const v = name === "values";
   for (const id of ["ledger-table", "ledger-hint", "ledger-folder", "ledger-path"]) $(id).hidden = v;
-  for (const id of ["values-table", "values-hint", "values-views"]) $(id).hidden = !v;
+  for (const id of ["values-table", "values-hint", "values-views", "values-err"]) $(id).hidden = !v;
   $("values-note").hidden = !v || !$("values-note").textContent;
   if (v && valuesTable) valuesTable.render(); else if (ledgerTable) ledgerTable.render();
 }
 function valuesColumns(ui, d) {
   const widths = layout.values_col_widths || {};
-  const modes = d.view === "sets";
-  const wide = modes ? Object.fromEntries([100, 70, 100, 80, 90].map((w, i) => [ui.VALUES_SET_HEAD[i], w])) : {};   // セット表示の先頭の列の幅
+  const sets = d.view === "sets";
+  const wide = Object.fromEntries([90, 60, 80, 90].map((w, i) => [ui.VALUES_HEAD[i], w]));   // 先頭の列の幅(各行・セットで同じ)
   return d.cols.map((name, i) => {
-    const el0 = elementOf(ui, name), main = modes && name === el0, cand = (modes && el0 && d.menu[el0]) || [];
+    const num = i >= d.n_head, main = sets && num, cand = (main && d.menu[name]) || [];
     const title = [name];
-    if (main && d.modes[el0]) title.push(el("i", { className: "mode", textContent: modeShort(ui, d.modes[el0]) }));
+    if (main && d.modes[name]) title.push(el("i", { className: "mode", textContent: modeShort(ui, d.modes[name]) }));
     if (main && cand.length === 1) title.push(el("i", { className: "lock" }));        // 切り替え先が無い(台帳の編集できない列と同じ印)
-    if (main && cand.length > 1) title.push(el("i", { className: "ico ico-swap" }));    // マウスを乗せたときだけ見える
-    const num = i >= d.n_head;
-    return { key: d.view + ":" + name, title, align: num ? "right" : "left",
-             hcls: cand.length > 1 ? "switch" : "", tip: cand.length > 1 ? ui.VALUES_SWITCH_TIP.replace("{el}", el0) : "",
-             width: Number.isInteger(widths[d.view + ":" + name]) ? widths[d.view + ":" + name]
-                                                           : wide[name] || headNeed(name, main ? 40 : 0) + (num ? 14 : 0) };
+    if (cand.length > 1) title.push(el("i", { className: "ico ico-swap" }));            // マウスを乗せたときだけ見える
+    return { key: name, title, align: num ? "right" : "left",
+             hcls: cand.length > 1 ? "switch" : "", tip: cand.length > 1 ? ui.VALUES_SWITCH_TIP.replace("{el}", name) : "",
+             width: Number.isInteger(widths[name]) ? widths[name] : wide[name] || headNeed(name, 40) + 14 };
   });
+}
+// モードの欄は札(と ⚠)、エラー値を出すときの元素の欄は 値 / 誤差 の 2 段
+function valuesCell(ui, d, cell, rid, i) {
+  const r = valuesData && valuesData.byId[rid];
+  if (!r) return false;
+  if (i === d.n_head - 1) {
+    cell.append(...r.modes.map(m => {
+      const [bg, fg] = ui.VALUES_MODE_TONES[m] || ui.VALUES_MODE_TONE_OTHER;
+      const b = el("span", { className: "mode-badge", textContent: modeShort(ui, m) });
+      b.style.background = bg; b.style.color = fg;
+      return b;
+    }));
+    if (r.warn) cell.append(el("span", { className: "mode-warn", textContent: ui.VALUES_WARN_MARK, title: r.warn }));
+    return true;
+  }
+  if (d.show_err && i >= d.n_head) {
+    cell.classList.add("two");
+    cell.append(el("span", { textContent: r.cells[i] }), el("small", { textContent: r.errs[i - d.n_head] }));
+    return true;
+  }
+  return false;
 }
 function setupValues(ui) {
   renderHint($("values-hint"), ui.VALUES_HINT, ui);
   valuesTable = new VTable($("values-table"), {
     rowH: 24, multi: true,
+    cellRender: (cell, rid, i) => valuesCell(ui, valuesData, cell, rid, i),
     rowClass: rid => { const r = valuesData && valuesData.byId[rid]; return r ? r.tag : ""; },
     onSelect: sel => {                                          // 台帳の選択と連動(セット表示の行は、その組の台帳の行すべて)
       if (syncing || !valuesData) return;
@@ -285,11 +304,10 @@ function setupValues(ui) {
       ledgerTable.anchor = [...ledgerTable.sel].pop() ?? null; ledgerTable.render();
       syncing = false;
     },
-    onHead: key => {                                            // 使用モードを次の候補へ(値の列・Err の列のどちらでも)
+    onHead: name => {                                           // 使用モードを次の候補へ
       if (!valuesData || valuesData.view !== "sets") return;
-      const el0 = elementOf(ui, key.slice(key.indexOf(":") + 1));
-      const cand = (el0 && valuesData.menu[el0]) || [];
-      if (cand.length > 1) api().values_mode(el0, cand[(cand.indexOf(valuesData.modes[el0]) + 1) % cand.length]);
+      const cand = valuesData.menu[name] || [];
+      if (cand.length > 1) api().values_mode(name, cand[(cand.indexOf(valuesData.modes[name]) + 1) % cand.length]);
     },
     onResize: w => { layout.values_col_widths = { ...(layout.values_col_widths || {}), ...w }; api().save_layout({ values_col_widths: layout.values_col_widths }); },
   });
@@ -299,6 +317,7 @@ function setupValues(ui) {
     b.addEventListener("click", () => { if (!b.disabled) api().values_view(k); });
     return b;
   }));
+  $("values-err-box").addEventListener("change", e => api().values_err(e.target.checked));
   // 台帳の選択を計測値の表へ(連動)
   const ls = ledgerTable.opt.onSelect;
   ledgerTable.opt.onSelect = sel => {
@@ -317,6 +336,9 @@ app.on("values", d => {
   const same = valuesData && valuesData.view === d.view && sameKeys(valuesData.cols, d.cols) && JSON.stringify([valuesData.modes, valuesData.menu]) === JSON.stringify([d.modes, d.menu]);
   valuesData = d;
   if (!same) valuesTable.setColumns(valuesColumns(app.UI, d));
+  $("values-err-box").checked = d.show_err;
+  valuesTable.opt.rowH = d.show_err ? 36 : 24;                  // 2 段のときは行を高くする
+  $("values-table").classList.toggle("tall", d.show_err);
   valuesTable.setRows(d.rows.map(r => r.id), rid => d.byId[rid].cells);
   for (const b of $("values-views").children) {
     b.classList.toggle("on", b.dataset.view === d.view);

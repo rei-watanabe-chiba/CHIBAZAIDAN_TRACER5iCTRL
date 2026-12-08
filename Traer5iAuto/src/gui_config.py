@@ -260,19 +260,20 @@ class UI:
     # ---- 計測値タブ(台帳パネルの 2 つ目のタブ。2026-12-08 ユーザーの判断)
     TAB_VALUES = "計測値"
     VALUES_ELEMENTS = ("K", "Ca", "Ti", "Mn", "Fe", "Zn", "Rb", "Sr", "Y", "Zr", "Nb")   # 出す元素(この順。Err は同じ順で末尾)
-    VALUES_ERR = "{el} Err"
-    VALUES_HEAD = ("No", "モード", "ID", "状態")             # 各行表示の先頭の列(状態 = 台帳の 状態 と セット)
-    VALUES_SET_HEAD = ("ID", "subID", "No", "モード", "状態")  # セット表示の先頭の列(組 = Database・ID・subID が同じ行)
+    VALUES_HEAD = ("ID", "subID", "No", "モード")             # 先頭の列(各行・セットで同じ。2026-12-08 ユーザーの判断)
     VALUES_VIEWS = (("rows", "各行"), ("sets", "セット"))
     VALUES_LOD, VALUES_NONE = "LOD", "-"                    # < LOD は「LOD」、そのモードで測れない元素・結果表に無い回は「-」
     VALUES_MODE_ORDER = ("Obsidian", "Mudrock Air")          # 使用モードに選べるのはこの 2 つだけ。既定 = 候補のうち先に書いたもの(Obsidian 優先)
-    VALUES_MODE_SHORT = {"Obsidian": "Obs", "Mudrock Air": "Mud"}   # 見出しの札・セット表示のモードの欄(無いモードは先頭 3 文字)
+    VALUES_MODE_SHORT = {"Obsidian": "Obs", "Mudrock Air": "Mud"}   # 見出しの札・モードの欄の札(無いモードは先頭 3 文字)
     VALUES_SWITCH_TIP = "{el}: クリックで使用モードを切り替える"   # セット表示の、切り替えられる元素の見出しにマウスを乗せたときの説明
-    VALUES_SET_JOIN = "・"                                   # セット表示の No の区切り
-    VALUES_SET_DONE = "有効"
-    VALUES_SET_DUP = "⚠ 重複"                                # 組に同じモードが 2 行以上(そのモードの値は出さない)
-    VALUES_SET_MISMATCH = "⚠ モード不一致"                    # 台帳と結果表でモードが違う行がある(その行の値は出さない)
-    VALUES_SET_WARN = "⚠ {warn}"                             # 台帳の警告(LEDGER_WARN)
+    VALUES_MODE_TONES = {"Obsidian": _BLUE, "Mudrock Air": _GREEN}   # モードの欄の札の (地, 字): Obs は薄い青・Mud は薄い緑(2026-12-08 ユーザーの判断)
+    VALUES_MODE_TONE_OTHER = _GRAY                           # ほかのモードの札
+    VALUES_ERR_LABEL = "エラー値"                            # 誤差を下の段に出すチェック
+    VALUES_ERR_FG = "#888780"                               # その誤差の字
+    VALUES_NO_JOIN = "・"                                    # セット表示の No の区切り
+    VALUES_WARN_MARK = "⚠"                                  # モードの欄に付ける注意の印(マウスを乗せると理由)
+    VALUES_DUP = "重複"                                      # 組に同じモードが 2 行以上(そのモードの値は出さない)
+    VALUES_MISMATCH = "モード不一致"                          # 台帳と結果表でモードが違う行がある(その行の値は出さない)
     VALUES_LOCKED = "計測中はセット表示にできません"           # セット表示のボタンを押せない間の説明
     VALUES_HINT = ((None, (("swap", "見出しをクリック 使用モード(セット表示の元素)"), ("multi", "Shift / Ctrl 複数選択"))),)
     HINT_TARGETS = {"head": "見出し", "row": "行"}   # 説明の札の文字

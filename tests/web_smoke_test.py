@@ -468,8 +468,23 @@ def scenario(win):
               and js(f"!{head('K')}.classList.contains('switch') && !!{head('K')}.querySelector('.lock')"), (label("Mn"), label("K")))
         js(f"{head('Mn')}.click()")
         check("計測値: 見出しのクリックで使用モードを切り替える", wait_for(lambda: label("Mn") == "Mud"), label("Mn"))
-        js(f"{head('Mn Err')}.click()")
-        check("計測値: Err の見出しでも同じ元素を切り替える", wait_for(lambda: label("Mn") == "Obs"), label("Mn"))
+        names = "[...document.querySelectorAll('#values-table .vt-h')].map(h => h.firstChild.textContent).join()"
+        check("計測値: 列は ID・subID・No・モード・元素(状態と Err の列は無い)",
+              js(names) == ",".join(list(UI.VALUES_HEAD) + list(UI.VALUES_ELEMENTS)), js(names))
+        check("計測値: モードは札(Obs は薄い青・Mud は薄い緑)",
+              wait_for(lambda: js("[...document.querySelector('#values-table .vt-body .vt-row').querySelectorAll('.mode-badge')].map(b => b.textContent + ':' + getComputedStyle(b).backgroundColor).join('|')")
+                       == "|".join(f"{UI.VALUES_MODE_SHORT[m]}:{rgb(UI.VALUES_MODE_TONES[m][0])}" for m in ("Obsidian", "Mudrock Air"))),
+              js("document.querySelector('#values-table .vt-body').textContent"))
+        row_h = "document.querySelector('#values-table .vt-body .vt-row').offsetHeight"
+        flat = js(row_h)
+        js("document.getElementById('values-err-box').click()")
+        check("計測値: 「エラー値」を入れると行が 2 段になり、下の段に灰色の誤差",
+              wait_for(lambda: js(row_h) == 36) and flat == 24
+              and js("document.querySelector('#values-table .vt-cell.two small') !== null")
+              and js("getComputedStyle(document.querySelector('#values-table .vt-cell.two small')).color") == rgb(UI.VALUES_ERR_FG)
+              and wait_for(lambda: storage.load_settings(settings).get("values_err") is True), (flat, js(row_h)))
+        js("document.getElementById('values-err-box').click()")
+        check("計測値: チェックを外すと 1 段に戻る", wait_for(lambda: js(row_h) == 24 and not js("document.querySelector('#values-table .vt-cell.two')")))
         js("document.querySelector('#values-views button[data-view=rows]').click()")
         check("計測値: 各行表示の見出しは押せない", wait_for(lambda: js("!document.querySelector('#values-table .vt-h.switch')")))
         js("document.querySelector('#ledger-tabs button[data-tab=ledger]').click()")

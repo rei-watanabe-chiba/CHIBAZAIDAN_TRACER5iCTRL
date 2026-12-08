@@ -275,47 +275,49 @@ try:
     book2.add_measurement("4", "Mudrock Air", {"ID": "A-1", "subID": "2"})
     book2.add_measurement("9", "Obsidian", {"ID": "B"})                                        # 結果表に無い回
     p_rows = rs.values_payload(book2, rf, "rows", {}, False)
-    cells = {r["cells"][0]: r["cells"] for r in p_rows["rows"]}
-    n = len(UI.VALUES_ELEMENTS)
-    check("計測値: 各行表示 = 台帳の行ごと・先頭 No / モード / ID / 状態・元素 11 → Err 11 の順",
-          p_rows["view"] == "rows" and len(p_rows["rows"]) == 5 and p_rows["cols"][4:4 + n] == list(UI.VALUES_ELEMENTS)
-          and p_rows["cols"][4 + n] == "K Err" and cells["3"][4] == "2.5000" and cells["1"][4] == "-" and cells["3"][7] == "LOD"
-          and cells["9"][4:] == ["-"] * (2 * n) and cells["3"][3].startswith("S1-"), (p_rows["cols"], cells["3"]))
+    cells = {r["cells"][2]: r for r in p_rows["rows"]}
+    n, h = len(UI.VALUES_ELEMENTS), len(UI.VALUES_HEAD)
+    three = cells["3"]
+    check("計測値: 各行表示 = 台帳の行ごと・先頭 ID / subID / No / モード・状態と Err の列は無い",
+          p_rows["view"] == "rows" and len(p_rows["rows"]) == 5 and p_rows["cols"] == ["ID", "subID", "No", "モード"] + list(UI.VALUES_ELEMENTS)
+          and three["cells"][:h] == ["A-1", "", "3", "Mud"] and three["modes"] == ["Mudrock Air"] and three["cells"][h] == "2.5000"
+          and cells["1"]["cells"][h] == "-" and three["cells"][h + 3] == "LOD" and cells["9"]["cells"][h:] == ["-"] * n, (p_rows["cols"], three))
+    check("計測値: 誤差は元素と同じ順で別に渡す(無い元素は空)",
+          three["errs"][0] == "0.2500" and cells["1"]["errs"][0] == "" and len(three["errs"]) == n and not p_rows["show_err"]
+          and rs.values_payload(book2, rf, "rows", {}, False, True)["show_err"], three["errs"])
     p_sets = rs.values_payload(book2, rf, "sets", {}, False)
     got = [r["cells"] for r in p_sets["rows"]]
-    h = len(UI.VALUES_SET_HEAD)
     check("計測値: セット表示 = Database・ID・subID が同じ行が 1 組(セット番号の無い行も)・平均せず使用モードの値",
-          p_sets["view"] == "sets" and [c[:h] for c in got[:2]] == [["A-1", "", "1・3", "Obs Mud", UI.VALUES_SET_DONE],
-                                                                   ["A-1", "2", "2・4", "Obs Mud", UI.VALUES_SET_DONE]]
+          p_sets["view"] == "sets" and [c[:h] for c in got[:2]] == [["A-1", "", "1・3", "Obs Mud"], ["A-1", "2", "2・4", "Obs Mud"]]
           and got[0][h] == "2.5000" and got[1][h] == "3.5000" and got[0][h + 3] == "1.0000" and got[1][h + 3] == "3.0000"
+          and p_sets["rows"][0]["errs"][3] == "0.1000" and p_sets["rows"][0]["modes"] == ["Obsidian", "Mudrock Air"]
           and p_sets["modes"]["K"] == "Mudrock Air" and p_sets["modes"]["Mn"] == "Obsidian", got)
-    check("計測値: Err も同じ順で末尾・元素と同じモードの値", got[0][h + n] == "0.2500" and got[0][h + 3 + n] == "0.1000", got[0])
-    check("計測値: 結果表に無い回の組は「-」", got[2][0] == "B" and got[2][h:] == ["-"] * (2 * n), got[2])
+    check("計測値: 結果表に無い回の組は「-」", got[2][0] == "B" and got[2][h:] == ["-"] * n, got[2])
     p_pick = rs.values_payload(book2, rf, "sets", {"Mn": "Mudrock Air", "Fe": "Nothing"}, False)
     check("計測値: 元素ごとにモードを選べる(Mn を Mudrock Air に → LOD)・候補に無い選択は候補の先頭に戻す",
           p_pick["rows"][0]["cells"][h + 3] == "LOD" and p_pick["modes"]["Fe"] == "Obsidian", p_pick["rows"][0]["cells"])
     dup = book2.add_measurement("7", "Obsidian", {"ID": "A-1", "subID": "2"})
     d = rs.values_payload(book2, rf, "sets", {}, False)["rows"][1]
-    check("計測値: 組に同じモードが 2 行あれば「⚠ 重複」でそのモードの値は出さない(ほかのモードは出す)",
-          d["cells"][4] == UI.VALUES_SET_DUP and d["tag"] == "warn" and d["cells"][h + 3] == "-" and d["cells"][h] == "3.5000", d["cells"])
+    check("計測値: 組に同じモードが 2 行あれば ⚠(重複)でそのモードの値は出さない(ほかのモードは出す)",
+          d["warn"] == UI.VALUES_DUP and d["tag"] == "warn" and d["cells"][h + 3] == "-" and d["cells"][h] == "3.5000", d)
     book2.set_failed([dup], "手動変更")
     d = rs.values_payload(book2, rf, "sets", {}, False)["rows"][1]
     check("計測値: 失敗の行は組の値にも No にも入れない(選択には含める)",
-          d["cells"][2] == "2・4" and d["cells"][4] == UI.VALUES_SET_DONE and d["cells"][h + 3] == "3.0000" and len(d["rids"]) == 3, d)
+          d["cells"][2] == "2・4" and d["warn"] == "" and d["cells"][h + 3] == "3.0000" and len(d["rids"]) == 3, d)
+    check("計測値: 各行表示に失敗の行は出さない", dup not in [r["id"] for r in rs.values_payload(book2, rf, "rows", {}, False)["rows"]])
     book2.delete([dup])
     wrong = book2.add_measurement("7", "Mudrock Air", {"ID": "C"})                             # 結果表では 7 は Obsidian
     d = rs.values_payload(book2, rf, "sets", {}, False)["rows"][-1]
-    check("計測値: 台帳と結果表でモードが違う行は「⚠ モード不一致」で値を出さない",
-          d["cells"][4] == UI.VALUES_SET_MISMATCH and d["cells"][h:] == ["-"] * (2 * n), d["cells"])
+    check("計測値: 台帳と結果表でモードが違う行は ⚠(モード不一致)で値を出さない",
+          d["warn"] == UI.VALUES_MISMATCH and d["cells"][h:] == ["-"] * n, d)
     book2.delete([wrong])
     sel_sets = rs.values_payload(book2, rf, "sets", {}, False)
     tid2 = book2.begin_turn({"Database": "", "ID": "A-2", "subID": ""}, ["Obsidian"])
     book2.add_measurement("7", "Obsidian", {"ID": "A-2"}, turn=tid2)
     p_live = rs.values_payload(book2, rf, "sets", {}, False)
-    live_row = next(r for r in p_live["rows"] if r["cells"][0] == "7")
-    check("計測値: 計測中(開いているセットがある間)はセット表示にできず各行表示・その回の値は空",
-          p_live["view"] == "rows" and not p_live["can_sets"] and live_row["tag"] == "live" and live_row["cells"][4:] == [""] * (2 * n),
-          (p_live["view"], live_row["cells"]))
+    check("計測値: 計測中(開いているセットがある間)はセット表示にできず各行表示・計測中の行は出さない",
+          p_live["view"] == "rows" and not p_live["can_sets"] and "A-2" not in [r["cells"][0] for r in p_live["rows"]]
+          and len(p_live["rows"]) == 5, (p_live["view"], [r["cells"][:h] for r in p_live["rows"]]))
     check("計測値: 台帳の行を選ぶための rids(各行 = その行 1 つ / セット = その組の行すべて)",
           all(len(r["rids"]) == 1 for r in rs.values_payload(book2, rf, "rows", {}, False)["rows"])
           and [len(r["rids"]) for r in sel_sets["rows"]] == [2, 2, 1], [len(r["rids"]) for r in sel_sets["rows"]])

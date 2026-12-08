@@ -133,7 +133,7 @@ class VTable {
         d.className = "vt-cell" + (c.cls ? " " + c.cls : "") + (cc ? " " + cc : "");
         d.style.width = c.width + "px";
         d.style.textAlign = c.align;
-        d.textContent = vals[i] ?? "";
+        if (!this.opt.cellRender || !this.opt.cellRender(d, k, i)) d.textContent = vals[i] ?? "";   // 札・2 段などは cellRender が中身を作る
         r.append(d);
       });
       frag.append(r);

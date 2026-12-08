@@ -105,18 +105,40 @@ def mode_of(element: str, cand: dict, picks: dict) -> str:
     return m if m in c else (c[0] if c else "")
 
 
+def warn_text(book, rids, extra=()) -> str:
+    """行に出す ⚠ の説明: extra(重複・モード不一致)+ 台帳の警告"""
+    marks = dict.fromkeys(k for x in rids for k in book.warn.get(x, []))
+    return "・".join(list(extra) + [UI.LEDGER_WARN[k] for k in marks])
+
+
+def make_row(row_id: str, first: dict, nos: list, modes_used: list, recs_by_el: dict, warn: str, rids: list) -> dict:
+    """計測値の表の 1 行: cells = ID・subID・No・モード・元素の値、errs = 元素と同じ順の誤差(無ければ空)、
+    modes = モードの欄に札で出すモード。recs_by_el = 元素 -> その元素に使う結果(無い元素は値が「-」)"""
+    els = UI.VALUES_ELEMENTS
+    cells = [first["ID"], first["subID"], UI.VALUES_NO_JOIN.join(n for n in nos if n),
+             " ".join(UI.VALUES_MODE_SHORT.get(m, m[:3]) for m in modes_used)]
+    cells += [text(recs_by_el[e]["vals"][e]) if e in recs_by_el else UI.VALUES_NONE for e in els]
+    errs = [text(recs_by_el[e]["errs"][e]) if e in recs_by_el and recs_by_el[e]["errs"][e] is not None else "" for e in els]
+    return {"id": row_id, "cells": cells, "errs": errs, "modes": modes_used, "warn": warn, "tag": "warn" if warn else "", "rids": rids}
+
+
+def shown_ids(book, rids) -> list[str]:
+    """値を出す行: 失敗の行と、終わっていないセット(計測中)の行は出さない"""
+    live = book.live_ids()
+    return [x for x in rids if not book.rows[x]["failed"] and not (book.rows[x]["turn"] is not None and book.rows[x]["turn"] in live)]
+
+
 def set_rows(book, records: dict, modes: dict) -> list[dict]:
     """セット表示の行: 台帳の Database・ID・subID が同じ行を 1 組にする(同じ試料の同じ箇所を続けて測ったもの。
-    セット番号は使わない。ID が空の行は 1 行で 1 組)。平均はせず、元素ごとに使用モードの有効な行の値をそのまま出す。
-    その組で使用モードが 2 行以上(重複)・台帳と結果表でモードが違う行の値は出さない。有効な行の無い組は出さない。
+    セット番号は使わない。ID が空の行は 1 行で 1 組)。平均はせず、元素ごとに使用モードの行の値をそのまま出す。
+    その組で使用モードが 2 行以上(重複)・台帳と結果表でモードが違う行の値は出さず、⚠ を付ける。出す行の無い組は出さない。
     rids は失敗の行も含む組の行すべて(台帳で選んで消せるように)"""
     groups: dict = {}
     for rid, r in book.rows.items():
         groups.setdefault(tuple(keys_of(r)) if r["ID"].strip() else rid, []).append(rid)
-    els = UI.VALUES_ELEMENTS
     rows = []
     for rids in groups.values():
-        good = [book.rows[x] for x in rids if not book.rows[x]["failed"]]
+        good = [book.rows[x] for x in shown_ids(book, rids)]
         if not good:
             continue
         count = Counter(r["モード"] for r in good)
@@ -127,47 +149,32 @@ def set_rows(book, records: dict, modes: dict) -> list[dict]:
                 wrong = True
             elif rec and count[r["モード"]] == 1:
                 recs[r["モード"]] = rec
-        issues = [UI.VALUES_SET_DUP] * (max(count.values()) > 1) + [UI.VALUES_SET_MISMATCH] * wrong
-        issues += [UI.VALUES_SET_WARN.format(warn=UI.LEDGER_WARN[k])
-                   for k in dict.fromkeys(k for x in rids for k in book.warn.get(x, []))]
-        nums = [text(recs[modes[el]][part][el]) if modes[el] in recs else UI.VALUES_NONE
-                for part in ("vals", "errs") for el in els]
-        head = [good[0]["ID"], good[0]["subID"], UI.VALUES_SET_JOIN.join(r["No"] for r in good if r["No"].strip()),
-                " ".join(UI.VALUES_MODE_SHORT.get(m, m[:3]) for m in count), "・".join(issues) or UI.VALUES_SET_DONE]
-        rows.append({"id": f"g{rids[0]}", "cells": head + nums, "tag": "warn" if issues else "", "rids": rids})
+        issues = [UI.VALUES_DUP] * (max(count.values()) > 1) + [UI.VALUES_MISMATCH] * wrong
+        by_el = {e: recs[modes[e]] for e in UI.VALUES_ELEMENTS if modes[e] in recs}
+        rows.append(make_row(f"g{rids[0]}", good[0], [r["No"].strip() for r in good], list(count), by_el,
+                             warn_text(book, rids, issues), rids))
     return rows
 
 
-def values_payload(book, results: ResultsFile, view: str, picks: dict, locked: bool) -> dict:
-    """計測値タブの表: view(今の表示)・can_sets・cols(名前の並び)・n_head(先頭の列の数)・rows [{id, cells, tag, rids}]・
-    modes(元素 -> 使用モード)・menu(元素 -> 候補のモード)。台帳(book = LedgerBook)の行を、ファイル No で結果表の行と照らす。
-    計測中(開いているセットがある間 = live か locked)はセット表示にできず、各行表示にする。
-    各行: 開いているセットの行は値を空に(結果表に入る前)、結果表に無い回は「-」。
-    セット: set_rows(Database・ID・subID が同じ行を 1 組にする)"""
+def values_payload(book, results: ResultsFile, view: str, picks: dict, locked: bool, show_err: bool = False) -> dict:
+    """計測値タブの表: view(今の表示)・can_sets・show_err(誤差を下の段に出す)・cols(名前の並び)・n_head(先頭の列の数)・
+    rows(make_row)・modes(元素 -> 使用モード)・menu(元素 -> 候補のモード)。台帳(book = LedgerBook)の行を、ファイル No で
+    結果表の行と照らす。失敗の行と計測中の行は出さない。計測中(開いているセットがある間 = live か locked)はセット表示にできず、
+    各行表示にする。各行: 台帳の行ごと(結果表に無い回は「-」)。セット: set_rows"""
     records = results.load()
     cand = results.candidates()
-    live = book.live_ids()
-    busy = bool(live) or locked
+    busy = bool(book.live_ids()) or locked
     view = "rows" if busy else view
     els = UI.VALUES_ELEMENTS
     modes = {el: mode_of(el, cand, picks) for el in els}
-    val_cols = list(els) + [UI.VALUES_ERR.format(el=el) for el in els]
-    rows = []
     if view == "rows":
-        head, n_cells = UI.VALUES_HEAD, len(els) * 2
-        for rid, r in book.rows.items():
-            state, turn, tag = book.shown(rid, live)
+        rows = []
+        for rid in shown_ids(book, book.rows):
+            r = book.rows[rid]
             rec = records.get(r["No"].strip())
-            if tag == "live":
-                nums = [""] * n_cells
-            elif rec:
-                nums = [text(rec["vals"][el]) for el in els] + [text(rec["errs"][el]) for el in els]
-            else:
-                nums = [UI.VALUES_NONE] * n_cells
-            rows.append({"id": rid, "cells": [r["No"], r["モード"], r["ID"], "・".join(x for x in (turn, state) if x)] + nums,
-                         "tag": tag, "rids": [rid]})
+            rows.append(make_row(rid, r, [r["No"].strip()], [r["モード"]], {e: rec for e in els} if rec else {},
+                                 warn_text(book, [rid]), [rid]))
     else:
-        head = UI.VALUES_SET_HEAD
         rows = set_rows(book, records, modes)
-    return {"view": view, "can_sets": not busy, "cols": list(head) + val_cols, "n_head": len(head), "rows": rows,
-            "modes": modes, "menu": cand}
+    return {"view": view, "can_sets": not busy, "show_err": bool(show_err), "cols": list(UI.VALUES_HEAD) + list(els),
+            "n_head": len(UI.VALUES_HEAD), "rows": rows, "modes": modes, "menu": cand}

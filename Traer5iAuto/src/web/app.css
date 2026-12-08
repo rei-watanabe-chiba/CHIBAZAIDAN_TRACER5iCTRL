@@ -198,6 +198,14 @@ button.main:disabled { cursor: default; }
 .seg button.on { background: var(--tool-bg-on); color: var(--tool-fg-on); }
 .seg button:disabled { opacity: .45; cursor: default; }
 .vt-h .mode { font-style: normal; font-size: 10px; margin-left: 3px; color: var(--COLOR_NOTE); }
+.err-chk { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
+.err-chk[hidden] { display: none; }
+.vt.tall .vt-body .vt-cell { line-height: 36px; }
+.vt.tall .vt-body .vt-cell.two { line-height: 17px; padding-top: 1px; }
+.vt-cell.two span, .vt-cell.two small { display: block; height: 17px; }
+.vt-cell.two small { color: var(--VALUES_ERR_FG); font-size: 11px; }
+.mode-badge { display: inline-block; font-size: 11px; line-height: 16px; padding: 0 5px; border-radius: 4px; margin-right: 3px; }
+.mode-warn { cursor: help; }
 .vt-h.switch { cursor: pointer; }
 .vt-h.switch:hover { background: var(--TABLE_HEAD_HOVER); }
 .vt-h .ico-swap { width: 11px; height: 11px; margin-left: 3px; visibility: hidden; }
