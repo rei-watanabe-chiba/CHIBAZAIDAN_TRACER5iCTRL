@@ -189,6 +189,9 @@ button.main:disabled { cursor: default; }
 .menu div:hover:not(.off) { background: var(--sel-bg); }
 .menu div.off { color: #aaa; }
 .menu hr { border: none; border-top: 1px solid #e0e0e0; margin: 2px 0; }
+.tabs { display: flex; gap: 2px; }
+.tabs button { border: 1px solid var(--CTRL_BOX_LINE); border-bottom: none; background: #e9eaec; padding: 3px 12px; cursor: pointer; }
+.tabs button.on { background: #fff; }
 .seg { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--tool-line); }
 .seg[hidden] { display: none; }
 .seg button + button { border-left: 1px solid var(--tool-line); }
