@@ -2,13 +2,14 @@
 
     python tests/run_changed.py            まだコミットしていない変更(未追跡のファイルも)から選ぶ
     python tests/run_changed.py main       main から今までの変更(コミット済みも)と、まだコミットしていない変更から選ぶ
-    python tests/run_changed.py --all      全部走らせる(web は窓の操作も含めて = window)
+    python tests/run_changed.py --all      全部走らせる(web は背面のまま)
+    python tests/run_changed.py --window   web を window(窓を前に出して窓の操作も確かめる)にして走らせる。ほかの引数と組み合わせられる
     python tests/run_changed.py --list     選ぶだけで走らせない
 
 選び方は CLAUDE.md の「テスト」の表と同じ(RULES)。どれにも当てはまらない src のファイルは core・logic・controller を走らせる。
 資料(docs/・*.md)だけの変更では何も走らせない。結果は 1 つでも NG なら終了コード 1。
 web は窓を後ろで開き(作業の邪魔をしない)、窓の操作(小窓・最大化・常時前面)を飛ばす。window は窓を前に出して全部を確かめる
-(web の確認も含むので、両方が選ばれたら window だけ走らせる)。window を選ぶのは web_app.py を変えたときだけ。
+(web の確認も含むので、window を走らせるときは web を走らせない)。window は --window を指定したときだけで、変更からは選ばない。
 """
 from __future__ import annotations
 
@@ -38,7 +39,7 @@ RULES = [
     (SRC + r"(auto_measure|device_link|lid_sensor)\.py$", ("logic", "controller")),
     (SRC + r"(screen_match|instrument_files|screen_ui|shutdown)\.py$", ("logic",)),
     (SRC + r"screens/", ("logic",)),
-    (SRC + r"web_app\.py$", ("window",)),
+    (SRC + r"web_app\.py$", ("web",)),
     (SRC + r"web/", ("web",)),
     (SRC, ("core", "logic", "controller")),
     (r"tests/(core|measure_logic|controller|web_smoke)_test\.py$", None),   # そのテスト自身
@@ -75,8 +76,6 @@ def pick(files: list[str]) -> dict[str, list[str]]:
                 for t in tests or (SELF[m.group(1)],):
                     why.setdefault(t, []).append(f)
                 break
-    if "window" in why and "web" in why:                 # window は web の確認も含む
-        why["window"] += why.pop("web")
     return {t: why[t] for t in ALL if t in why}
 
 
@@ -101,16 +100,18 @@ def main(argv: list[str]) -> int:
     flags = {a for a in argv if a.startswith("--")}
     base = next((a for a in argv if not a.startswith("--")), None)
     if "--all" in flags:
-        chosen = {t: ["--all"] for t in ALL if t != "web"}
+        chosen = {t: ["--all"] for t in ALL if t != "window"}
     else:
         files = changed(base)
         if not files:
             print("変更はありません。")
             return 0
         chosen = pick(files)
-        if not chosen:
+        if not chosen and "--window" not in flags:
             print(f"変更 {len(files)} 件はテストの対象ではありません(資料など)。")
             return 0
+    if "--window" in flags:                              # window は web の確認も含む
+        chosen["window"] = chosen.pop("web", []) or ["--window"]
     for t, why in chosen.items():
         shown = ", ".join(why[:3]) + (f" ほか {len(why) - 3} 件" if len(why) > 3 else "")
         print(f"→ {t:<10} {TESTS[t]}  ({shown})")

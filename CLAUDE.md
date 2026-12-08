@@ -96,9 +96,9 @@ CLI(`auto_measure.py`): `--check` / `--login` / `--switch-only "App"` / `--set-t
 | 測定の流れ | `python tests/measure_logic_test.py` |
 | `controller.py`・`device_core.py` | `python tests/controller_test.py`(2〜3 分) |
 | `web/` | `python tests/web_smoke_test.py`(約 1 分。窓を後ろで開き、入力を奪わない。小窓などの窓の操作は飛ばす) |
-| `web_app.py`(窓の操作も) | `python tests/web_smoke_test.py --window`(約 1 分。窓を前に出し、小窓が数秒だけ常に前面になる。走らせる前にユーザーに知らせる) |
+| `web_app.py` | `python tests/web_smoke_test.py`(上と同じ背面)。窓の操作(小窓・最大化など)は `--window`(約 1 分。窓を前に出し、小窓が数秒だけ常に前面になる。**ユーザーが指定したか了承したときだけ**) |
 
-**ふつうは `python tests/run_changed.py` で走らせる**(まだコミットしていない変更から上の表のとおりに選ぶ。`main` を付けると main からの変更も、`--all` で全部、`--list` で選ぶだけ)。テストは手元だけで走らせる。照射に関わらないテストと git の読み取りは `.claude/settings.json` で確認なしに許可し、`auto_measure.py` の CLI・`tests/realdevice/`・`git push` はいつも確認する。
+**ふつうは `python tests/run_changed.py` で走らせる**(まだコミットしていない変更から上の表のとおりに選ぶ。`main` を付けると main からの変更も、`--all` で全部、`--list` で選ぶだけ。窓が前に出るテストは `--window` を付けたときだけ)。テストは手元だけで走らせる。照射に関わらないテストと git の読み取りは `.claude/settings.json` で確認なしに許可し、`auto_measure.py` の CLI・`tests/realdevice/`・`git push` はいつも確認する。
 
 新しい挙動には確認項目を足す。新しいファイルを足したら `run_changed.py` の `RULES` にも足す。テスト中に出た確認ダイアログを人が押すと結果が変わりうるので、テストはボタンや API を直接操作して判定する。
 
