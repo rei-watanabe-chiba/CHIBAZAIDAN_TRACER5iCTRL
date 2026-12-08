@@ -72,6 +72,7 @@ class VTable {
       const h = document.createElement("div");
       h.className = "vt-cell vt-h" + (c.hcls ? " " + c.hcls : "");
       h.style.textAlign = c.align === "right" ? "right" : "left";
+      if (c.tip) h.title = c.tip;
       h.append(...(Array.isArray(c.title) ? c.title : [c.title]).map(t => typeof t === "string" ? document.createTextNode(t) : t));
       h.addEventListener("click", e => { if (!this._dragged && this.opt.onHead) this.opt.onHead(c.key, e); });
       h.addEventListener("contextmenu", e => { e.preventDefault(); this.opt.onHeadMenu && this.opt.onHeadMenu(c.key, e); });

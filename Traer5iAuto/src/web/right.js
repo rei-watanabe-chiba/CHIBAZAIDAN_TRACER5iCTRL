@@ -244,8 +244,9 @@ app.on("ledger", d => {
 });
 
 
-// ---- 計測値タブ(台帳の行と Results.csv の値。表示 各行 / セット。セット表示は元素の見出しの右クリックで使用モードを選ぶ)
+// ---- 計測値タブ(台帳の行と Results.csv の値。表示 各行 / セット。セット表示は元素の見出しのクリックで使用モードを切り替える。切り替え先が無い元素は鍵の印)
 const modeShort = (ui, m) => ui.VALUES_MODE_SHORT[m] || m.slice(0, 3);
+const elementOf = (ui, name) => ui.VALUES_ELEMENTS.find(e => name === e || name === ui.VALUES_ERR.replace("{el}", e));   // 値・Err の列の元素
 function showLedgerTab(name) {
   valuesTab = name;
   for (const b of document.querySelectorAll("#ledger-tabs button")) b.classList.toggle("on", b.dataset.tab === name);
@@ -260,12 +261,16 @@ function valuesColumns(ui, d) {
   const modes = d.view === "sets";
   const wide = modes ? Object.fromEntries([100, 70, 100, 80, 90].map((w, i) => [ui.VALUES_SET_HEAD[i], w])) : {};   // セット表示の先頭の列の幅
   return d.cols.map((name, i) => {
-    const el0 = ui.VALUES_ELEMENTS.find(e => name === e || name === ui.VALUES_ERR.replace("{el}", e));
-    const title = modes && el0 && name === el0 && d.modes[el0] ? [name, el("i", { className: "mode", textContent: modeShort(ui, d.modes[el0]) })] : name;
+    const el0 = elementOf(ui, name), main = modes && name === el0, cand = (modes && el0 && d.menu[el0]) || [];
+    const title = [name];
+    if (main && d.modes[el0]) title.push(el("i", { className: "mode", textContent: modeShort(ui, d.modes[el0]) }));
+    if (main && cand.length === 1) title.push(el("i", { className: "lock" }));        // 切り替え先が無い(台帳の編集できない列と同じ印)
+    if (main && cand.length > 1) title.push(el("i", { className: "ico ico-swap" }));    // マウスを乗せたときだけ見える
     const num = i >= d.n_head;
     return { key: d.view + ":" + name, title, align: num ? "right" : "left",
+             hcls: cand.length > 1 ? "switch" : "", tip: cand.length > 1 ? ui.VALUES_SWITCH_TIP.replace("{el}", el0) : "",
              width: Number.isInteger(widths[d.view + ":" + name]) ? widths[d.view + ":" + name]
-                                                           : wide[name] || headNeed(name, modes && el0 && name === el0 ? 28 : 0) + (num ? 14 : 0) };
+                                                           : wide[name] || headNeed(name, main ? 40 : 0) + (num ? 14 : 0) };
   });
 }
 function setupValues(ui) {
@@ -280,16 +285,11 @@ function setupValues(ui) {
       ledgerTable.anchor = [...ledgerTable.sel].pop() ?? null; ledgerTable.render();
       syncing = false;
     },
-    onHeadMenu: (key, e) => {
+    onHead: key => {                                            // 使用モードを次の候補へ(値の列・Err の列のどちらでも)
       if (!valuesData || valuesData.view !== "sets") return;
-      const name = key.slice(key.indexOf(":") + 1);
-      const el0 = ui.VALUES_ELEMENTS.find(x => name === x || name === ui.VALUES_ERR.replace("{el}", x));
-      if (!el0) return;
-      const cand = valuesData.menu[el0] || [], cur = valuesData.modes[el0];
-      const items = [{ label: ui.VALUES_MENU_TITLE, off: true }, "-"];
-      items.push(...(cand.length ? cand.map(m => ({ label: (m === cur ? "✓ " : "　") + m, run: () => api().values_mode(el0, m) }))
-                                 : [{ label: ui.VALUES_MENU_NONE, off: true }]));
-      showMenu(e, items);
+      const el0 = elementOf(ui, key.slice(key.indexOf(":") + 1));
+      const cand = (el0 && valuesData.menu[el0]) || [];
+      if (cand.length > 1) api().values_mode(el0, cand[(cand.indexOf(valuesData.modes[el0]) + 1) % cand.length]);
     },
     onResize: w => { layout.values_col_widths = { ...(layout.values_col_widths || {}), ...w }; api().save_layout({ values_col_widths: layout.values_col_widths }); },
   });
@@ -314,7 +314,7 @@ function setupValues(ui) {
 app.on("values", d => {
   if (!valuesTable) return;
   d.byId = Object.fromEntries(d.rows.map(r => [r.id, r]));
-  const same = valuesData && valuesData.view === d.view && sameKeys(valuesData.cols, d.cols) && JSON.stringify(valuesData.modes) === JSON.stringify(d.modes);
+  const same = valuesData && valuesData.view === d.view && sameKeys(valuesData.cols, d.cols) && JSON.stringify([valuesData.modes, valuesData.menu]) === JSON.stringify([d.modes, d.menu]);
   valuesData = d;
   if (!same) valuesTable.setColumns(valuesColumns(app.UI, d));
   valuesTable.setRows(d.rows.map(r => r.id), rid => d.byId[rid].cells);

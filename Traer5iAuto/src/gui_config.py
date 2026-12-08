@@ -267,15 +267,14 @@ class UI:
     VALUES_LOD, VALUES_NONE = "LOD", "-"                    # < LOD は「LOD」、そのモードで測れない元素・結果表に無い回は「-」
     VALUES_MODE_ORDER = ("Obsidian", "Mudrock Air")          # 使用モードに選べるのはこの 2 つだけ。既定 = 候補のうち先に書いたもの(Obsidian 優先)
     VALUES_MODE_SHORT = {"Obsidian": "Obs", "Mudrock Air": "Mud"}   # 見出しの札・セット表示のモードの欄(無いモードは先頭 3 文字)
-    VALUES_MENU_TITLE = "使用モード"                         # 元素の見出しの右クリックのメニューの題(その下に候補のモード)
-    VALUES_MENU_NONE = "(候補なし)"
+    VALUES_SWITCH_TIP = "{el}: クリックで使用モードを切り替える"   # セット表示の、切り替えられる元素の見出しにマウスを乗せたときの説明
     VALUES_SET_JOIN = "・"                                   # セット表示の No の区切り
     VALUES_SET_DONE = "有効"
     VALUES_SET_DUP = "⚠ 重複"                                # 組に同じモードが 2 行以上(そのモードの値は出さない)
     VALUES_SET_MISMATCH = "⚠ モード不一致"                    # 台帳と結果表でモードが違う行がある(その行の値は出さない)
     VALUES_SET_WARN = "⚠ {warn}"                             # 台帳の警告(LEDGER_WARN)
     VALUES_LOCKED = "計測中はセット表示にできません"           # セット表示のボタンを押せない間の説明
-    VALUES_HINT = ((None, (("menu", "右クリック 使用モード(セット表示の元素の見出し)"), ("multi", "Shift / Ctrl 複数選択"))),)
+    VALUES_HINT = ((None, (("swap", "見出しをクリック 使用モード(セット表示の元素)"), ("multi", "Shift / Ctrl 複数選択"))),)
     HINT_TARGETS = {"head": "見出し", "row": "行"}   # 説明の札の文字
     HINT_ICON_COLOR = "#888780"     # 説明の印(線の絵)の色
     LOCK_COLOR = "#888780"          # 台帳の見出しの、編集できない列の鍵の印(線の絵)の色
@@ -363,6 +362,7 @@ class UI:
     TABLE_LINE = "#a0a0a0"          # 表の枠の線
     TABLE_HEAD_BG = "#f1f2f4"       # 資料一覧・計測台帳の見出しの地(行と見分けるため。2026-11-25 ユーザーの判断)
     TABLE_HEAD_FG = "#5f6670"       # その字
+    TABLE_HEAD_HOVER = "#e2e4e8"    # 押せる見出し(計測値の使用モードの切り替え)にマウスが乗ったときの地
     TABLE_HEAD_LINE = "#c9ccd1"     # 見出しの下の線
     TABLE_ROW_LINE = "#ececec"      # 資料一覧・計測台帳の行の間の横罫線(縦の線は引かない。2026-11-24 ユーザーの判断)
     SASH_WIDTH = 22                 # 右の列の段の境目(ドラッグする所)の太さ

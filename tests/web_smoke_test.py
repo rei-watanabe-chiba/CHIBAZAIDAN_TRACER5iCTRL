@@ -454,6 +454,25 @@ def scenario(win):
         js(f"ledgerTable.sel = new Set([{json.dumps(r1)}]); deleteRows([{json.dumps(r1)}])")
         check("台帳: 削除は確かめてから(いいえなら消さない)", wait_for(lambda: js("document.getElementById('ask').open"))
               and js("document.getElementById('ask').querySelector('.no').click() || true") and len(L()["rows"]) == 2)
+        # ---- 計測値タブ: 見出しのクリックで使用モードを切り替える
+        os.makedirs(am.TRACER_DIR, exist_ok=True)
+        with open(os.path.join(am.TRACER_DIR, "Results.csv"), "w", encoding="utf-8") as f:
+            f.write("File #,DateTime,Application,ElapsedTime,Mn,Mn Err\n1,x,Obsidian,60,1.0,0.1\n"
+                    "File #,DateTime,Application,ElapsedTime,K,K Err,Mn,Mn Err\n2,x,Mudrock Air,30,2.0,0.2,3.0,0.3\n")
+        head = lambda n: (f"[...document.querySelectorAll('#values-table .vt-h')].find(h => h.firstChild.textContent === '{n}')")
+        label = lambda n: js(f"({head(n)} || {{querySelector: () => null}}).querySelector('.mode')?.textContent || ''")
+        js("document.querySelector('#ledger-tabs button[data-tab=values]').click()")
+        js("document.querySelector('#values-views button[data-view=sets]').click()")
+        check("計測値: 切り替え先がある元素の見出しは押せる・無い元素は鍵の印",
+              wait_for(lambda: label("Mn") == "Obs") and js(f"{head('Mn')}.classList.contains('switch')")
+              and js(f"!{head('K')}.classList.contains('switch') && !!{head('K')}.querySelector('.lock')"), (label("Mn"), label("K")))
+        js(f"{head('Mn')}.click()")
+        check("計測値: 見出しのクリックで使用モードを切り替える", wait_for(lambda: label("Mn") == "Mud"), label("Mn"))
+        js(f"{head('Mn Err')}.click()")
+        check("計測値: Err の見出しでも同じ元素を切り替える", wait_for(lambda: label("Mn") == "Obs"), label("Mn"))
+        js("document.querySelector('#values-views button[data-view=rows]').click()")
+        check("計測値: 各行表示の見出しは押せない", wait_for(lambda: js("!document.querySelector('#values-table .vt-h.switch')")))
+        js("document.querySelector('#ledger-tabs button[data-tab=ledger]').click()")
         check("台帳: 保存先のフォルダを見出しの行に出す", L()["folder"] == os.path.abspath(am.TRACER_DIR)
               and js("document.getElementById('ledger-path').textContent") == os.path.abspath(am.TRACER_DIR))
 
