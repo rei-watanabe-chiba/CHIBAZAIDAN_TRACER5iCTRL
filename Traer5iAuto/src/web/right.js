@@ -251,23 +251,27 @@ function showLedgerTab(name) {
   for (const b of document.querySelectorAll("#ledger-tabs button")) b.classList.toggle("on", b.dataset.tab === name);
   const v = name === "values";
   for (const id of ["ledger-table", "ledger-hint", "ledger-folder", "ledger-path"]) $(id).hidden = v;
-  for (const id of ["values-table", "values-hint", "values-views", "values-err"]) $(id).hidden = !v;
+  for (const id of ["values-table", "values-hint", "values-views", "values-err", "values-unit"]) $(id).hidden = !v;
   $("values-note").hidden = !v || !$("values-note").textContent;
   if (v && valuesTable) valuesTable.render(); else if (ledgerTable) ledgerTable.render();
 }
 function valuesColumns(ui, d) {
   const widths = layout.values_col_widths || {};
   const sets = d.view === "sets";
-  const wide = Object.fromEntries([90, 60, 80, 90].map((w, i) => [ui.VALUES_HEAD[i], w]));   // 先頭の列の幅(各行・セットで同じ)
+  const wide = Object.fromEntries([76, 46, 64, 72].map((w, i) => [ui.VALUES_HEAD[i], w]));   // 先頭の列の幅(各行・セットで同じ)
   return d.cols.map((name, i) => {
     const num = i >= d.n_head, main = sets && num, cand = (main && d.menu[name]) || [];
     const title = [name];
-    if (main && d.modes[name]) title.push(el("i", { className: "mode", textContent: modeShort(ui, d.modes[name]) }));
-    if (main && cand.length === 1) title.push(el("i", { className: "lock" }));        // 切り替え先が無い(台帳の編集できない列と同じ印)
-    if (cand.length > 1) title.push(el("i", { className: "ico ico-swap" }));            // マウスを乗せたときだけ見える
+    if (main && d.modes[name]) {                                                       // 元素の下の段に 使用モードと印(列を狭くするため 2 段)
+      const sub = el("span", { className: "sub" });
+      sub.append(el("i", { className: "mode", textContent: modeShort(ui, d.modes[name]) }));
+      if (cand.length === 1) sub.append(el("i", { className: "lock" }));               // 切り替え先が無い(台帳の編集できない列と同じ印)
+      if (cand.length > 1) sub.append(el("i", { className: "ico ico-swap" }));          // マウスを乗せたときだけ見える
+      title.push(sub);
+    }
     return { key: name, title, align: num ? "right" : "left",
-             hcls: cand.length > 1 ? "switch" : "", tip: cand.length > 1 ? ui.VALUES_SWITCH_TIP.replace("{el}", name) : "",
-             width: Number.isInteger(widths[name]) ? widths[name] : wide[name] || headNeed(name, 40) + 14 };
+             hcls: (num ? "numh" : "") + (cand.length > 1 ? " switch" : ""), tip: cand.length > 1 ? ui.VALUES_SWITCH_TIP.replace("{el}", name) : "",
+             width: Number.isInteger(widths[name]) ? widths[name] : wide[name] || 50 };   // 元素は狭く(表が広ければ余りを配る)。Nb まで横にスクロールせず出す
   });
 }
 // モードの欄は札(と ⚠)、エラー値を出すときの元素の欄は 値 / 誤差 の 2 段

@@ -94,8 +94,8 @@ class ResultsFile:
 
 
 def text(v) -> str:
-    """表の文字: 数 -> 小数 4 桁 / LOD -> 「LOD」/ 無い -> 「-」"""
-    return UI.VALUES_LOD if v == LOD else UI.VALUES_NONE if v is None else f"{v:.4f}"
+    """表の文字: 数(%)-> ppm の整数 / LOD -> 「LOD」/ 無い -> 「-」"""
+    return UI.VALUES_LOD if v == LOD else UI.VALUES_NONE if v is None else f"{v * UI.VALUES_SCALE:.0f}"
 
 
 def mode_of(element: str, cand: dict, picks: dict) -> str:

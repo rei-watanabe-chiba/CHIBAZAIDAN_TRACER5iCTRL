@@ -475,6 +475,8 @@ def scenario(win):
               wait_for(lambda: js("[...document.querySelector('#values-table .vt-body .vt-row').querySelectorAll('.mode-badge')].map(b => b.textContent + ':' + getComputedStyle(b).backgroundColor).join('|')")
                        == "|".join(f"{UI.VALUES_MODE_SHORT[m]}:{rgb(UI.VALUES_MODE_TONES[m][0])}" for m in ("Obsidian", "Mudrock Air"))),
               js("document.querySelector('#values-table .vt-body').textContent"))
+        fit = "(b => [b.scrollWidth, b.clientWidth])(document.querySelector('#values-table .vt-body'))"
+        check("計測値: 元素の列は Nb まで横にスクロールせず見える", wait_for(lambda: js(fit)[0] <= js(fit)[1]), js(fit))
         row_h = "document.querySelector('#values-table .vt-body .vt-row').offsetHeight"
         flat = js(row_h)
         js("document.getElementById('values-err-box').click()")

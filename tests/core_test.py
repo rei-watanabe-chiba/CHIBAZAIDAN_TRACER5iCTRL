@@ -266,7 +266,7 @@ try:
     rf2 = rs.ResultsFile(vdir)
     rf2.records = {str(i): {"app": m, "elements": {"Mn"}} for i, m in enumerate(("Glass Dual", "Mudrock Air", "Precious Metals 2"))}
     check("計測値: 使用モードの候補は Obsidian と Mudrock Air だけ", rf2.candidates()["Mn"] == ["Mudrock Air"], rf2.candidates()["Mn"])
-    check("計測値: 表の文字(LOD は「LOD」・無いは「-」・小数 4 桁)", rs.text("LOD") == "LOD" and rs.text(None) == "-" and rs.text(1.5) == "1.5000")
+    check("計測値: 表の文字(% を ppm の整数に・LOD は「LOD」・無いは「-」)", rs.text("LOD") == "LOD" and rs.text(None) == "-" and rs.text(1.5) == "15000" and rs.text(0.0163) == "163" and rs.text(40.1568) == "401568")
     tid = book2.begin_turn({"Database": "", "ID": "A-1", "subID": ""}, ["Obsidian", "Mudrock Air"])
     for no, mode in (("1", "Obsidian"), ("3", "Mudrock Air")):
         book2.add_measurement(no, mode, {"ID": "A-1"}, turn=tid)
@@ -280,17 +280,17 @@ try:
     three = cells["3"]
     check("計測値: 各行表示 = 台帳の行ごと・先頭 ID / subID / No / モード・状態と Err の列は無い",
           p_rows["view"] == "rows" and len(p_rows["rows"]) == 5 and p_rows["cols"] == ["ID", "subID", "No", "モード"] + list(UI.VALUES_ELEMENTS)
-          and three["cells"][:h] == ["A-1", "", "3", "Mud"] and three["modes"] == ["Mudrock Air"] and three["cells"][h] == "2.5000"
+          and three["cells"][:h] == ["A-1", "", "3", "Mud"] and three["modes"] == ["Mudrock Air"] and three["cells"][h] == "25000"
           and cells["1"]["cells"][h] == "-" and three["cells"][h + 3] == "LOD" and cells["9"]["cells"][h:] == ["-"] * n, (p_rows["cols"], three))
     check("計測値: 誤差は元素と同じ順で別に渡す(無い元素は空)",
-          three["errs"][0] == "0.2500" and cells["1"]["errs"][0] == "" and len(three["errs"]) == n and not p_rows["show_err"]
+          three["errs"][0] == "2500" and cells["1"]["errs"][0] == "" and len(three["errs"]) == n and not p_rows["show_err"]
           and rs.values_payload(book2, rf, "rows", {}, False, True)["show_err"], three["errs"])
     p_sets = rs.values_payload(book2, rf, "sets", {}, False)
     got = [r["cells"] for r in p_sets["rows"]]
     check("計測値: セット表示 = Database・ID・subID が同じ行が 1 組(セット番号の無い行も)・平均せず使用モードの値",
           p_sets["view"] == "sets" and [c[:h] for c in got[:2]] == [["A-1", "", "1・3", "Obs Mud"], ["A-1", "2", "2・4", "Obs Mud"]]
-          and got[0][h] == "2.5000" and got[1][h] == "3.5000" and got[0][h + 3] == "1.0000" and got[1][h + 3] == "3.0000"
-          and p_sets["rows"][0]["errs"][3] == "0.1000" and p_sets["rows"][0]["modes"] == ["Obsidian", "Mudrock Air"]
+          and got[0][h] == "25000" and got[1][h] == "35000" and got[0][h + 3] == "10000" and got[1][h + 3] == "30000"
+          and p_sets["rows"][0]["errs"][3] == "1000" and p_sets["rows"][0]["modes"] == ["Obsidian", "Mudrock Air"]
           and p_sets["modes"]["K"] == "Mudrock Air" and p_sets["modes"]["Mn"] == "Obsidian", got)
     check("計測値: 結果表に無い回の組は「-」", got[2][0] == "B" and got[2][h:] == ["-"] * n, got[2])
     p_pick = rs.values_payload(book2, rf, "sets", {"Mn": "Mudrock Air", "Fe": "Nothing"}, False)
@@ -299,11 +299,11 @@ try:
     dup = book2.add_measurement("7", "Obsidian", {"ID": "A-1", "subID": "2"})
     d = rs.values_payload(book2, rf, "sets", {}, False)["rows"][1]
     check("計測値: 組に同じモードが 2 行あれば ⚠(重複)でそのモードの値は出さない(ほかのモードは出す)",
-          d["warn"] == UI.VALUES_DUP and d["tag"] == "warn" and d["cells"][h + 3] == "-" and d["cells"][h] == "3.5000", d)
+          d["warn"] == UI.VALUES_DUP and d["tag"] == "warn" and d["cells"][h + 3] == "-" and d["cells"][h] == "35000", d)
     book2.set_failed([dup], "手動変更")
     d = rs.values_payload(book2, rf, "sets", {}, False)["rows"][1]
     check("計測値: 失敗の行は組の値にも No にも入れない(選択には含める)",
-          d["cells"][2] == "2・4" and d["warn"] == "" and d["cells"][h + 3] == "3.0000" and len(d["rids"]) == 3, d)
+          d["cells"][2] == "2・4" and d["warn"] == "" and d["cells"][h + 3] == "30000" and len(d["rids"]) == 3, d)
     check("計測値: 各行表示に失敗の行は出さない", dup not in [r["id"] for r in rs.values_payload(book2, rf, "rows", {}, False)["rows"]])
     book2.delete([dup])
     wrong = book2.add_measurement("7", "Mudrock Air", {"ID": "C"})                             # 結果表では 7 は Obsidian

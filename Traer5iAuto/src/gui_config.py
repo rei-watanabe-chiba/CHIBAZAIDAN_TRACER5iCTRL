@@ -262,6 +262,8 @@ class UI:
     VALUES_ELEMENTS = ("K", "Ca", "Ti", "Mn", "Fe", "Zn", "Rb", "Sr", "Y", "Zr", "Nb")   # 出す元素(この順。Err は同じ順で末尾)
     VALUES_HEAD = ("ID", "subID", "No", "モード")             # 先頭の列(各行・セットで同じ。2026-12-08 ユーザーの判断)
     VALUES_VIEWS = (("rows", "各行"), ("sets", "セット"))
+    VALUES_SCALE = 10000                                    # 結果表の値(%)に掛けて ppm で出す。結果表は小数 4 桁なので ppm は整数(2026-12-08 ユーザーの判断)
+    VALUES_UNIT = "単位 ppm"                                # 表の上に出す単位
     VALUES_LOD, VALUES_NONE = "LOD", "-"                    # < LOD は「LOD」、そのモードで測れない元素・結果表に無い回は「-」
     VALUES_MODE_ORDER = ("Obsidian", "Mudrock Air")          # 使用モードに選べるのはこの 2 つだけ。既定 = 候補のうち先に書いたもの(Obsidian 優先)
     VALUES_MODE_SHORT = {"Obsidian": "Obs", "Mudrock Air": "Mud"}   # 見出しの札・モードの欄の札(無いモードは先頭 3 文字)
