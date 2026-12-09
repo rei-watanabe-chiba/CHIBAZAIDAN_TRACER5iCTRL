@@ -244,25 +244,24 @@ app.on("ledger", d => {
 });
 
 
-// ---- 計測値タブ(台帳の行と Results.csv の値。表示 各行 / セット。セット表示は元素の見出しのクリックで使用モードを切り替える。切り替え先が無い元素は鍵の印)
+// ---- 計測値タブ(台帳の行と Results.csv の値。資料の行を開くと測定ごとの行が下に出る。元素の見出しのクリックで使用モードを切り替える。切り替え先が無い元素は鍵の印)
 const modeShort = (ui, m) => ui.VALUES_MODE_SHORT[m] || m.slice(0, 3);
+let valuesOpen = new Set(), valuesSeen = new Set();                // 開いている資料の行(id)・見たことのある資料の行(⚠ の行は初めて出たとき開く)
 function showLedgerTab(name) {
   valuesTab = name;
   for (const b of document.querySelectorAll("#ledger-tabs button")) b.classList.toggle("on", b.dataset.tab === name);
   const v = name === "values";
   for (const id of ["ledger-table", "ledger-hint", "ledger-folder", "ledger-path"]) $(id).hidden = v;
-  for (const id of ["values-table", "values-hint", "values-views", "values-err", "values-unit"]) $(id).hidden = !v;
-  $("values-note").hidden = !v || !$("values-note").textContent;
+  for (const id of ["values-table", "values-hint", "values-open", "values-err", "values-unit"]) $(id).hidden = !v;
   if (v && valuesTable) valuesTable.render(); else if (ledgerTable) ledgerTable.render();
 }
 function valuesColumns(ui, d) {
   const widths = layout.values_col_widths || {};
-  const sets = d.view === "sets";
-  const wide = Object.fromEntries([76, 46, 64, 72].map((w, i) => [ui.VALUES_HEAD[i], w]));   // 先頭の列の幅(各行・セットで同じ)
+  const wide = Object.fromEntries([84, 46, 64, 72].map((w, i) => [ui.VALUES_HEAD[i], w]));   // 先頭の列の幅
   return d.cols.map((name, i) => {
-    const num = i >= d.n_head, main = sets && num, cand = (main && d.menu[name]) || [];
+    const num = i >= d.n_head, cand = (num && d.menu[name]) || [];
     const title = [name];
-    if (main && d.modes[name]) {                                                       // 元素の下の段に 使用モードと印(列を狭くするため 2 段)
+    if (num && d.modes[name]) {                                                        // 元素の下の段に 使用モードと印(列を狭くするため 2 段)
       const sub = el("span", { className: "sub" });
       sub.append(el("i", { className: "mode", textContent: modeShort(ui, d.modes[name]) }));
       if (cand.length === 1) sub.append(el("i", { className: "lock" }));               // 切り替え先が無い(台帳の編集できない列と同じ印)
@@ -274,10 +273,14 @@ function valuesColumns(ui, d) {
              width: Number.isInteger(widths[name]) ? widths[name] : wide[name] || 50 };   // 元素は狭く(表が広ければ余りを配る)。Nb まで横にスクロールせず出す
   });
 }
-// モードの欄は札(と ⚠)、エラー値を出すときの元素の欄は 値 / 誤差 の 2 段
+// 先頭の欄は資料の行なら ▸ / ▾ を付ける。モードの欄は札(と ⚠)、採用された値には地、誤差を出すときの元素の欄は 値 / 誤差 の 2 段
 function valuesCell(ui, d, cell, rid, i) {
   const r = valuesData && valuesData.byId[rid];
   if (!r) return false;
+  if (i === 0 && r.kids) {
+    cell.append(el("i", { className: "chev", textContent: valuesOpen.has(rid) ? "▾" : "▸" }), r.cells[0]);
+    return true;
+  }
   if (i === d.n_head - 1) {
     cell.append(...r.modes.map(m => {
       const [bg, fg] = ui.VALUES_MODE_TONES[m] || ui.VALUES_MODE_TONE_OTHER;
@@ -288,40 +291,62 @@ function valuesCell(ui, d, cell, rid, i) {
     if (r.warn) cell.append(el("span", { className: "mode-warn", textContent: ui.VALUES_WARN_MARK, title: r.warn }));
     return true;
   }
-  if (d.show_err && i >= d.n_head) {
-    cell.classList.add("two");
-    cell.append(el("span", { textContent: r.cells[i] }), el("small", { textContent: r.errs[i - d.n_head] }));
-    return true;
+  if (i >= d.n_head) {
+    if (r.adopted && r.adopted[i - d.n_head]) cell.classList.add("ad");
+    if (d.show_err && r.errs.length) {
+      cell.classList.add("two");
+      cell.append(el("span", { textContent: r.cells[i] }), el("small", { textContent: r.errs[i - d.n_head] }));
+      return true;
+    }
   }
   return false;
+}
+// 資料の行(開いていれば下に測定ごとの行)・末尾に計測中の行 を 1 列の並びにして表へ渡す
+function applyValues() {
+  const d = valuesData;
+  if (!d || !valuesTable) return;
+  const flat = d.rows.flatMap(r => valuesOpen.has(r.id) ? [r, ...r.kids] : [r]).concat(d.live);
+  d.byId = Object.fromEntries(d.rows.flatMap(r => [r, ...r.kids]).concat(d.live).map(r => [r.id, r]));
+  valuesTable.opt.rowH = d.show_err ? 36 : 24;                  // 2 段のときは行を高くする
+  $("values-table").classList.toggle("tall", d.show_err);
+  valuesTable.setRows(flat.map(r => r.id), rid => d.byId[rid].cells);
+  $("values-open").textContent = d.rows.length && d.rows.every(r => valuesOpen.has(r.id)) ? app.UI.VALUES_CLOSE_ALL : app.UI.VALUES_OPEN_ALL;
+}
+function toggleValuesRow(rid) {
+  if (!valuesData || !valuesData.rows.some(r => r.id === rid)) return;
+  valuesOpen.has(rid) ? valuesOpen.delete(rid) : valuesOpen.add(rid);
+  applyValues();
 }
 function setupValues(ui) {
   renderHint($("values-hint"), ui.VALUES_HINT, ui);
   valuesTable = new VTable($("values-table"), {
     rowH: 24, multi: true,
     cellRender: (cell, rid, i) => valuesCell(ui, valuesData, cell, rid, i),
-    rowClass: rid => { const r = valuesData && valuesData.byId[rid]; return r ? r.tag : ""; },
-    onSelect: sel => {                                          // 台帳の選択と連動(セット表示の行は、その組の台帳の行すべて)
+    rowClass: rid => { const r = valuesData && valuesData.byId[rid]; return r ? (r.kids ? "set " : r.tag === "live" ? "live " : "kid ") + r.tag : ""; },
+    onSelect: sel => {                                          // 台帳の選択と連動(資料の行は、その組の台帳の行すべて)
       if (syncing || !valuesData) return;
       syncing = true;
       ledgerTable.sel = new Set(sel.flatMap(k => valuesData.byId[k] ? valuesData.byId[k].rids : []));
       ledgerTable.anchor = [...ledgerTable.sel].pop() ?? null; ledgerTable.render();
       syncing = false;
     },
+    onRowClick: rid => toggleValuesRow(rid),                    // 資料の行は押すと開閉
+    onEnter: sel => { if (sel.length === 1) toggleValuesRow(sel[0]); },
     onHead: name => {                                           // 使用モードを次の候補へ
-      if (!valuesData || valuesData.view !== "sets") return;
+      if (!valuesData) return;
       const cand = valuesData.menu[name] || [];
       if (cand.length > 1) api().values_mode(name, cand[(cand.indexOf(valuesData.modes[name]) + 1) % cand.length]);
     },
     onResize: w => { layout.values_col_widths = { ...(layout.values_col_widths || {}), ...w }; api().save_layout({ values_col_widths: layout.values_col_widths }); },
   });
   for (const b of document.querySelectorAll("#ledger-tabs button")) b.addEventListener("click", () => showLedgerTab(b.dataset.tab));
-  $("values-views").replaceChildren(...ui.VALUES_VIEWS.map(([k, label]) => {
-    const b = el("button", { textContent: label }); b.dataset.view = k;
-    b.addEventListener("click", () => { if (!b.disabled) api().values_view(k); });
-    return b;
-  }));
   $("values-err").addEventListener("click", () => { if (valuesData) api().values_err(!valuesData.show_err); });   // 押し込むと誤差を出す
+  $("values-open").addEventListener("click", () => {
+    if (!valuesData) return;
+    const all = valuesData.rows.every(r => valuesOpen.has(r.id));
+    valuesOpen = all ? new Set() : new Set(valuesData.rows.map(r => r.id));
+    applyValues();
+  });
   // 台帳の選択を計測値の表へ(連動)
   const ls = ledgerTable.opt.onSelect;
   ledgerTable.opt.onSelect = sel => {
@@ -329,28 +354,22 @@ function setupValues(ui) {
     if (syncing || !valuesData) return;
     syncing = true;
     const have = new Set(sel);
-    valuesTable.sel = new Set(valuesData.rows.filter(r => r.rids.some(x => have.has(x))).map(r => r.id));
+    valuesTable.sel = new Set(Object.values(valuesData.byId).filter(r => r.rids.some(x => have.has(x))).map(r => r.id));
     valuesTable.render();
     syncing = false;
   };
 }
 app.on("values", d => {
   if (!valuesTable) return;
-  d.byId = Object.fromEntries(d.rows.map(r => [r.id, r]));
-  const same = valuesData && valuesData.view === d.view && sameKeys(valuesData.cols, d.cols) && JSON.stringify([valuesData.modes, valuesData.menu]) === JSON.stringify([d.modes, d.menu]);
+  const same = valuesData && sameKeys(valuesData.cols, d.cols) && JSON.stringify([valuesData.modes, valuesData.menu]) === JSON.stringify([d.modes, d.menu]);
   valuesData = d;
+  const ids = new Set(d.rows.map(r => r.id));
+  for (const r of d.rows) if (!valuesSeen.has(r.id)) { valuesSeen.add(r.id); if (r.warn) valuesOpen.add(r.id); }   // ⚠ の行は初めて出たとき開く(確かめやすいように)
+  for (const k of [...valuesOpen]) if (!ids.has(k)) valuesOpen.delete(k);
   if (!same) valuesTable.setColumns(valuesColumns(app.UI, d));
   $("values-err").classList.toggle("on", d.show_err);
   $("values-err").setAttribute("aria-pressed", d.show_err);
-  valuesTable.opt.rowH = d.show_err ? 36 : 24;                  // 2 段のときは行を高くする
-  $("values-table").classList.toggle("tall", d.show_err);
-  valuesTable.setRows(d.rows.map(r => r.id), rid => d.byId[rid].cells);
-  for (const b of $("values-views").children) {
-    b.classList.toggle("on", b.dataset.view === d.view);
-    b.disabled = b.dataset.view === "sets" && !d.can_sets;
-  }
-  $("values-note").textContent = d.can_sets ? "" : app.UI.VALUES_LOCKED;
-  $("values-note").hidden = valuesTab !== "values" || d.can_sets;
+  applyValues();
 });
 
 // ---- 段の境目(3 段。高さの割合を設定に保存。窓の高さが変わっても割合のまま・最小の高さは守る)
@@ -359,7 +378,7 @@ function paneMins() {
   const ui = app.UI, rowH = 24;
   // 1 段目は計測ファイルのカードの下端まで(見出しの下の余白も含む)。info-col の scrollHeight は段の高さより小さくならないので使わない(縮められなかった)
   const top = $("info-card").offsetTop + $("info-card").offsetHeight - $("info-col").offsetTop + 1;
-  const ledger = $("pane-ledger").querySelector(".head").offsetHeight + 32 + rowH * ui.LEDGER_MIN_ROWS + 30;
+  const ledger = $("pane-ledger").querySelector(".bar").offsetHeight + 32 + rowH * ui.LEDGER_MIN_ROWS + 30;
   const log = 30 + 20 * ui.LOG_ROWS;
   return [top, ledger, log];
 }

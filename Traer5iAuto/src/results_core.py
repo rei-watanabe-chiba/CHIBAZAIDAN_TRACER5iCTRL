@@ -129,16 +129,19 @@ def shown_ids(book, rids) -> list[str]:
 
 
 def set_rows(book, records: dict, modes: dict) -> list[dict]:
-    """セット表示の行: 台帳の Database・ID・subID が同じ行を 1 組にする(同じ試料の同じ箇所を続けて測ったもの。
+    """資料の行(親): 台帳の Database・ID・subID が同じ行を 1 組にする(同じ試料の同じ箇所を続けて測ったもの。
     セット番号は使わない。ID が空の行は 1 行で 1 組)。平均はせず、元素ごとに使用モードの行の値をそのまま出す。
     その組で使用モードが 2 行以上(重複)・台帳と結果表でモードが違う行の値は出さず、⚠ を付ける。出す行の無い組は出さない。
+    kids = 組の測定ごとの行(開いたとき親の下に出す。adopted = 元素ごとに親の値に使われたか)。
     rids は失敗の行も含む組の行すべて(台帳で選んで消せるように)"""
     groups: dict = {}
     for rid, r in book.rows.items():
         groups.setdefault(tuple(keys_of(r)) if r["ID"].strip() else rid, []).append(rid)
     rows = []
+    els = UI.VALUES_ELEMENTS
     for rids in groups.values():
-        good = [book.rows[x] for x in shown_ids(book, rids)]
+        shown = shown_ids(book, rids)
+        good = [book.rows[x] for x in shown]
         if not good:
             continue
         count = Counter(r["モード"] for r in good)
@@ -150,31 +153,42 @@ def set_rows(book, records: dict, modes: dict) -> list[dict]:
             elif rec and count[r["モード"]] == 1:
                 recs[r["モード"]] = rec
         issues = [UI.VALUES_DUP] * (max(count.values()) > 1) + [UI.VALUES_MISMATCH] * wrong
-        by_el = {e: recs[modes[e]] for e in UI.VALUES_ELEMENTS if modes[e] in recs}
-        rows.append(make_row(f"g{rids[0]}", good[0], [r["No"].strip() for r in good], list(count), by_el,
-                             warn_text(book, rids, issues), rids))
+        by_el = {e: recs[modes[e]] for e in els if modes[e] in recs}
+        row = make_row(f"g{rids[0]}", good[0], [r["No"].strip() for r in good], list(count), by_el,
+                       warn_text(book, rids, issues), rids)
+        kids = []
+        for rid in shown:
+            r = book.rows[rid]
+            rec = records.get(r["No"].strip())
+            kid = make_row(f"k{rid}", {"ID": "", "subID": ""}, [r["No"].strip()], [r["モード"]], {e: rec for e in els} if rec else {},
+                           warn_text(book, [rid]), [rid])
+            kid["adopted"] = [bool(rec) and by_el.get(e) is rec for e in els]
+            kids.append(kid)
+        row["kids"] = kids
+        rows.append(row)
     return rows
 
 
-def values_payload(book, results: ResultsFile, view: str, picks: dict, locked: bool, show_err: bool = False) -> dict:
-    """計測値タブの表: view(今の表示)・can_sets・show_err(誤差を下の段に出す)・cols(名前の並び)・n_head(先頭の列の数)・
-    rows(make_row)・modes(元素 -> 使用モード)・menu(元素 -> 候補のモード)。台帳(book = LedgerBook)の行を、ファイル No で
-    結果表の行と照らす。失敗の行と計測中の行は出さない。計測中(開いているセットがある間 = live か locked)はセット表示にできず、
-    各行表示にする。各行: 台帳の行ごと(結果表に無い回は「-」)。セット: set_rows"""
+def live_rows(book) -> list[dict]:
+    """計測中(開いているセット)の行: 値の欄に「計測中」だけを出す灰色の行。開けない・済むと資料の行になる"""
+    live = book.live_ids()
+    out = []
+    for rid, r in book.rows.items():
+        if r["failed"] or r["turn"] is None or r["turn"] not in live:
+            continue
+        cells = [r["ID"], r["subID"], r["No"].strip(), UI.VALUES_MODE_SHORT.get(r["モード"], r["モード"][:3]), UI.VALUES_LIVE]
+        cells += [""] * (len(UI.VALUES_ELEMENTS) - 1)
+        out.append({"id": f"l{rid}", "cells": cells, "errs": [], "modes": [r["モード"]], "warn": "", "tag": "live", "rids": [rid]})
+    return out
+
+
+def values_payload(book, results: ResultsFile, picks: dict, show_err: bool = False) -> dict:
+    """計測値タブの表: show_err(誤差を下の段に出す)・cols(名前の並び)・n_head(先頭の列の数)・
+    rows(資料の行 = set_rows。kids を持つ)・live(計測中の行)・modes(元素 -> 使用モード)・menu(元素 -> 候補のモード)。
+    台帳(book = LedgerBook)の行を、ファイル No で結果表の行と照らす。失敗の行は出さない"""
     records = results.load()
     cand = results.candidates()
-    busy = bool(book.live_ids()) or locked
-    view = "rows" if busy else view
     els = UI.VALUES_ELEMENTS
     modes = {el: mode_of(el, cand, picks) for el in els}
-    if view == "rows":
-        rows = []
-        for rid in shown_ids(book, book.rows):
-            r = book.rows[rid]
-            rec = records.get(r["No"].strip())
-            rows.append(make_row(rid, r, [r["No"].strip()], [r["モード"]], {e: rec for e in els} if rec else {},
-                                 warn_text(book, [rid]), [rid]))
-    else:
-        rows = set_rows(book, records, modes)
-    return {"view": view, "can_sets": not busy, "show_err": bool(show_err), "cols": list(UI.VALUES_HEAD) + list(els),
-            "n_head": len(UI.VALUES_HEAD), "rows": rows, "modes": modes, "menu": cand}
+    return {"show_err": bool(show_err), "cols": list(UI.VALUES_HEAD) + list(els), "n_head": len(UI.VALUES_HEAD),
+            "rows": set_rows(book, records, modes), "live": live_rows(book), "modes": modes, "menu": cand}

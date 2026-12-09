@@ -330,13 +330,6 @@ class Api:
         """「台帳から削除する」(画面の側で確かめてから)"""
         return self._do(self._app.ctl.ledger.delete, [str(i) for i in ids or []])
 
-    def values_view(self, view):
-        """計測値タブの 各行 / セット"""
-        def job():
-            if self._app.ctl.ledger.set_values_view(str(view)):
-                self._app.ctl._show_ledger(); self._app.ctl._save()
-        return self._do(job)
-
     def values_err(self, on):
         """計測値タブの「エラー値」のチェック"""
         def job():

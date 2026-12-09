@@ -195,7 +195,6 @@ class LedgerModel:
         self.on_view = lambda: None                   # 台帳の表を映し直す(画面の側)
         self.log = lambda msg: None
         self.results = rc.ResultsFile(folder)         # 計測値タブの元(保存先の Results.csv)
-        self.values_view = "rows"                     # 計測値タブの表示: rows(各行)/ sets(セット)
         self.values_modes: dict[str, str] = {}        # 元素 -> 使用モード(セット表示。無い元素は候補の先頭)
         self.values_err = False                       # 計測値タブで誤差を下の段に出す
 
@@ -237,11 +236,9 @@ class LedgerModel:
 
     # ---- 計測値タブ(台帳の行と Results.csv を ファイル No で照らす。値は表示のためだけで、台帳には書かない)
     def values_settings(self) -> dict:
-        return {"values_view": self.values_view, "values_modes": dict(self.values_modes), "values_err": self.values_err}
+        return {"values_modes": dict(self.values_modes), "values_err": self.values_err}
 
     def restore_values(self, settings: dict):
-        v = (settings or {}).get("values_view")
-        self.values_view = v if v in dict(UI.VALUES_VIEWS) else "rows"
         self.values_err = (settings or {}).get("values_err") is True
         modes = (settings or {}).get("values_modes")
         self.values_modes = {k: str(m) for k, m in modes.items() if k in UI.VALUES_ELEMENTS} if isinstance(modes, dict) else {}
@@ -252,12 +249,6 @@ class LedgerModel:
         self.values_err = on
         return True
 
-    def set_values_view(self, view: str) -> bool:
-        if view not in dict(UI.VALUES_VIEWS) or view == self.values_view:
-            return False
-        self.values_view = view
-        return True
-
     def set_values_mode(self, element: str, mode: str) -> bool:
         self.results.load()
         if element not in UI.VALUES_ELEMENTS or mode not in self.results.candidates().get(element, []):
@@ -266,8 +257,8 @@ class LedgerModel:
         return True
 
     def values_payload(self) -> dict:
-        """計測値タブの表(組み立ては results_core.values_payload)。計測中(開いているセットがある間)はセット表示にできない"""
-        return rc.values_payload(self.book, self.results, self.values_view, self.values_modes, self.locked, self.values_err)
+        """計測値タブの表(組み立ては results_core.values_payload)。計測中の回は灰色の行"""
+        return rc.values_payload(self.book, self.results, self.values_modes, self.values_err)
 
     def set_cell(self, rid, col: str, value: str) -> bool:
         editable = next((e for c, e in UI.LEDGER_COLS if c == col), False)

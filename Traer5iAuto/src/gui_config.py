@@ -256,12 +256,13 @@ class UI:
     REF_JOIN_DELETE = "削除"
     REF_JOIN_NAME = "{a}+{b}"
     REF_JOIN_DUP = "(結合)"         # CSV に同じ名前の列があるとき、結合列の名前の後ろに付ける
-    LBL_LEDGER_HINT = ((None, (("edit", "ダブルクリック 編集"), ("menu", "右クリック メニュー"), ("multi", "Shift / Ctrl 複数選択"))),)
+    LBL_LEDGER_HINT = ((None, (("edit", "ダブルクリック 編集"), ("menu", "右クリック メニュー"), ("multi", "Shift / Ctrl 複数選択"), ("menu", "行をクリック 開閉"))),)
     # ---- 計測値タブ(台帳パネルの 2 つ目のタブ。2026-12-08 ユーザーの判断)
     TAB_VALUES = "計測値"
     VALUES_ELEMENTS = ("K", "Ca", "Ti", "Mn", "Fe", "Zn", "Rb", "Sr", "Y", "Zr", "Nb")   # 出す元素(この順。Err は同じ順で末尾)
     VALUES_HEAD = ("ID", "subID", "No", "モード")             # 先頭の列(各行・セットで同じ。2026-12-08 ユーザーの判断)
-    VALUES_VIEWS = (("rows", "測定ごと"), ("sets", "資料ごと"))   # 1 行の単位(中の名前は rows / sets。2026-12-08 ユーザーの判断)
+    VALUES_OPEN_ALL, VALUES_CLOSE_ALL = "すべて開く", "すべて閉じる"   # 資料の行をまとめて開閉するボタン(2026-12-09 ユーザーの判断: 資料の行を開くと測定ごとの行が出る)
+    VALUES_LIVE = "計測中"                                  # 計測中の回の行に出す字(済むと資料の行になる)
     VALUES_SCALE = 10000                                    # 結果表の値(%)に掛けて ppm で出す。結果表は小数 4 桁なので ppm は整数(2026-12-08 ユーザーの判断)
     VALUES_UNIT = "単位 ppm"                                # 表の上に出す単位
     VALUES_LOD, VALUES_NONE = "LOD", "-"                    # < LOD は「LOD」、そのモードで測れない元素・結果表に無い回は「-」
@@ -276,8 +277,7 @@ class UI:
     VALUES_WARN_MARK = "⚠"                                  # モードの欄に付ける注意の印(マウスを乗せると理由)
     VALUES_DUP = "重複"                                      # 組に同じモードが 2 行以上(そのモードの値は出さない)
     VALUES_MISMATCH = "モード不一致"                          # 台帳と結果表でモードが違う行がある(その行の値は出さない)
-    VALUES_LOCKED = "計測中は資料ごとの表示にできません"       # そのボタンを押せない間の説明
-    VALUES_HINT = ((None, (("swap", "見出しをクリック 使用モード(資料ごとの表示の元素)"), ("multi", "Shift / Ctrl 複数選択"))),)
+    VALUES_HINT = ((None, (("swap", "見出しをクリック 使用モード"), ("multi", "Shift / Ctrl 複数選択"), ("menu", "行をクリック 開閉"))),)
     HINT_TARGETS = {"head": "見出し", "row": "行"}   # 説明の札の文字
     HINT_ICON_COLOR = "#888780"     # 説明の印(線の絵)の色
     LOCK_COLOR = "#888780"          # 台帳の見出しの、編集できない列の鍵の印(線の絵)の色

@@ -461,8 +461,8 @@ def scenario(win):
                     "File #,DateTime,Application,ElapsedTime,K,K Err,Mn,Mn Err\n2,x,Mudrock Air,30,2.0,0.2,3.0,0.3\n")
         head = lambda n: (f"[...document.querySelectorAll('#values-table .vt-h')].find(h => h.firstChild.textContent === '{n}')")
         label = lambda n: js(f"({head(n)} || {{querySelector: () => null}}).querySelector('.mode')?.textContent || ''")
+        app.bridge.run(lambda: C._show_ledger())                        # Results.csv を書いたので表を作り直す
         js("document.querySelector('#ledger-tabs button[data-tab=values]').click()")
-        js("document.querySelector('#values-views button[data-view=sets]').click()")
         check("計測値: 切り替え先がある元素の見出しは押せる・無い元素は鍵の印",
               wait_for(lambda: label("Mn") == "Obs") and js(f"{head('Mn')}.classList.contains('switch')")
               and js(f"!{head('K')}.classList.contains('switch') && !!{head('K')}.querySelector('.lock')"), (label("Mn"), label("K")))
@@ -487,13 +487,25 @@ def scenario(win):
               and wait_for(lambda: storage.load_settings(settings).get("values_err") is True), (flat, js(row_h)))
         js("document.getElementById('values-err').click()")
         check("計測値: もう一度押すと 1 段に戻る", wait_for(lambda: js(row_h) == 24 and not js("document.querySelector('#values-table .vt-cell.two')")))
-        js("document.querySelector('#values-views button[data-view=rows]').click()")
-        check("計測値: 各行表示の見出しは押せない", wait_for(lambda: js("!document.querySelector('#values-table .vt-h.switch')")))
-        shown = lambda: js("['ledger-folder','ledger-path','values-views','values-err','values-unit'].filter(i => document.getElementById(i).offsetParent).join()")
-        check("計測値: 表示の設定は計測値のときだけ右端に出す(測定ごと / 資料ごと・誤差)",
-              shown() == "values-views,values-err,values-unit"
-              and js("[...document.querySelectorAll('#values-views button')].map(b => b.textContent).join()") == "測定ごと,資料ごと"
-              and js("(h => Math.abs(h.getBoundingClientRect().right - document.getElementById('values-err').getBoundingClientRect().right) < 2)(document.querySelector('#pane-ledger .head'))"), shown())
+        kids = "document.querySelectorAll('#values-table .vt-row.kid').length"
+        check("計測値: 資料の行は初めは閉じている(▸)・測定ごとの行は出ない",
+              js(kids) == 0 and js("document.querySelector('#values-table .vt-row.set .chev').textContent") == "▸", js(kids))
+        js("(r => { r.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, button: 0})); window.dispatchEvent(new MouseEvent('mouseup')); })"
+           "(document.querySelector('#values-table .vt-row.set'))")
+        check("計測値: 資料の行を押すと開き(▾)、下に測定ごとの行が出る",
+              wait_for(lambda: js(kids) == 2) and js("document.querySelector('#values-table .vt-row.set .chev').textContent") == "▾"
+              and js("document.getElementById('values-open').textContent") == UI.VALUES_CLOSE_ALL,
+              js(kids))
+        js("document.getElementById('values-open').click()")
+        check("計測値: 「すべて閉じる」で閉じ、「すべて開く」で開く",
+              wait_for(lambda: js(kids) == 0) and js("document.getElementById('values-open').textContent") == UI.VALUES_OPEN_ALL
+              and js("document.getElementById('values-open').click() || true") and wait_for(lambda: js(kids) == 2))
+        shown = lambda: js("['ledger-folder','ledger-path','values-open','values-err','values-unit'].filter(i => document.getElementById(i).offsetParent).join()")
+        check("計測値: 切り替えと操作は表の下の帯(台帳 / 計測値は左・単位・誤差・すべて開くは右端)",
+              shown() == "values-open,values-err,values-unit" and not js("document.querySelector('#values-views')")
+              and js("(h => Math.abs(h.getBoundingClientRect().right - document.getElementById('values-open').getBoundingClientRect().right) < 2"
+                     " && document.getElementById('ledger-tabs').getBoundingClientRect().left < document.getElementById('values-err').getBoundingClientRect().left"
+                     " && h.getBoundingClientRect().top > document.getElementById('values-table').getBoundingClientRect().bottom - 1)(document.getElementById('ledger-bar'))"), shown())
         js("document.querySelector('#ledger-tabs button[data-tab=ledger]').click()")
         check("台帳: 保存先は台帳のときだけ右端に出す", shown() == "ledger-folder,ledger-path", shown())
         check("台帳: 保存先のフォルダを見出しの行に出す", L()["folder"] == os.path.abspath(am.TRACER_DIR)
