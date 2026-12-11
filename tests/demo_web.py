@@ -148,7 +148,7 @@ def build():
 
     def fetch(folder, nos, **k):                              # 取り込みのまね(取得中に停止を押せるか見られるよう 2 秒かける)
         time.sleep(2.0)
-        return [f"{int(n):05d}-demo.pdz" for n in nos] + ["Results.csv"], []
+        return [f"{int(n):05d}-demo.pdz" for n in nos] + (["Results.csv"] if k.get("results", True) else []), []
     ctl_mod.fetch_measurements = fetch
     dl.AUTO_CONNECT = False
 

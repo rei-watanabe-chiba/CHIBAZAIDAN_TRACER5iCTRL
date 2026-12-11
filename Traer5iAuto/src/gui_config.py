@@ -203,6 +203,11 @@ class UI:
     INFO_BADGE_TURN = ("セット計測中", _GREEN)   # 計測中・ターンが終わるまで(欄は入力できない)
     CLEAR_ON_DONE = ("ID", "subID", "項目1", "項目2")   # ターンが正常に終わった(全部済みの「画面更新」)ら空にする欄(Database は残す)
     BTN_SAVE_TO = "保存先"            # 計測台帳の見出しの横のボタン(保存先のフォルダを開く。右にフルパス)
+    BTN_READ = "結果表の読込"          # 機器の Results.csv を保存先へ読むボタン(セットの外だけ。計測値タブは pdz から作るので、読まなくても出る)
+    READ_LEAD = "結果表を読み込んでいます"   # 読んでいる間のダイアログ(閉じられない)
+    READ_NOTE = "USB を抜かないでください"
+    READ_CANNOT, READ_NO_DEVICE = "読み込めません", "本体がつながっていて、操作していないときに押してください。"
+    READ_MARGIN_S = 2.0              # 読込の前後にあける時間(秒)
     INFO_REFS_GAP = 20              # 計測ファイルと資料一覧の間の横の余白
     REF_COL_NOTE = "{col}"   # 計測ファイルの欄の下に灰色で出す、資料一覧で割り当てた列(割り当てが無ければ空)
     # 資料一覧(CSV から読む資料の ID 一覧。計測情報の右)
@@ -265,7 +270,7 @@ class UI:
     VALUES_LIVE = "計測中"                                  # 計測中の回の行に出す字(済むと資料の行になる)
     VALUES_SCALE = 10000                                    # 結果表の値(%)に掛けて ppm で出す。結果表は小数 4 桁なので ppm は整数(2026-12-08 ユーザーの判断)
     VALUES_UNIT = "単位 ppm"                                # 表の上に出す単位
-    VALUES_LOD, VALUES_NONE = "LOD", "-"                    # < LOD は「LOD」、そのモードで測れない元素・結果表に無い回は「-」
+    VALUES_LOD, VALUES_NONE = "LOD", "-"                    # < LOD は「LOD」、そのモードで測れない元素・pdz が無い回は「-」
     VALUES_MODE_ORDER = ("Obsidian", "Mudrock Air")          # 使用モードに選べるのはこの 2 つだけ。既定 = 候補のうち先に書いたもの(Obsidian 優先)
     VALUES_MODE_SHORT = {"Obsidian": "Obs", "Mudrock Air": "Mud"}   # 見出しの札・モードの欄の札(無いモードは先頭 3 文字)
     VALUES_SWITCH_TIP = "{el}: クリックで使用モードを切り替える"   # セット表示の、切り替えられる元素の見出しにマウスを乗せたときの説明
@@ -276,7 +281,7 @@ class UI:
     VALUES_NO_JOIN = "・"                                    # セット表示の No の区切り
     VALUES_WARN_MARK = "⚠"                                  # モードの欄に付ける注意の印(マウスを乗せると理由)
     VALUES_DUP = "重複"                                      # 組に同じモードが 2 行以上(そのモードの値は出さない)
-    VALUES_MISMATCH = "モード不一致"                          # 台帳と結果表でモードが違う行がある(その行の値は出さない)
+    VALUES_MISMATCH = "モード不一致"                          # 台帳と pdz でモードが違う行がある(その行の値は出さない)
     VALUES_HINT = ((None, (("swap", "見出しをクリック 使用モード"), ("multi", "Shift / Ctrl 複数選択"), ("menu", "行をクリック 開閉"))),)
     HINT_TARGETS = {"head": "見出し", "row": "行"}   # 説明の札の文字
     HINT_ICON_COLOR = "#888780"     # 説明の印(線の絵)の色
@@ -425,6 +430,7 @@ class UI:
         "pdz_no": ("取り込みエラー", "{app}: No不明"),
         "pdz_missing": ("取り込みエラー", "機器に無い No.{nos}"),
         "fetch": ("取り込みエラー", "No.{nos}: {err}"),
+        "read": ("読込エラー", "{err}"),
         "ledger_save": ("CSV書込エラー", "{err}"),
         "ledger_read": ("台帳の読込エラー", "{err}(ledger.json を確かめてください)"),
         "refs_read": ("CSV読込エラー", "{file}: {err}"),

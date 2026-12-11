@@ -95,11 +95,15 @@ ctl_mod.pdz_rows = lambda **k: list(dev.records)
 fetched, fetch_fail = [], {"on": False}
 
 
-def fetch(folder, nos, **k):
+read_calls = []
+
+
+def fetch(folder, nos, results=True, **k):
+    read_calls.append((list(nos), results))
     if fetch_fail["on"]:
         raise OSError("テスト: 取り込めない")
     fetched.append(list(nos))
-    return [f"{n}.pdz" for n in nos] + ["Results.csv"], []
+    return [f"{n}.pdz" for n in nos] + (["Results.csv"] if results else []), []
 ctl_mod.fetch_measurements = fetch
 dl.NOTE = lambda *_: None
 dl.AUTO_CONNECT = False
@@ -375,6 +379,22 @@ try:
     wait_for(lambda: btn() == ("update", True), 5)
     call(C.main_clicked)
     wait_for(lambda: idle() and C.closing is None, 10)
+
+    # ================================================================ 結果表の読込(セットの外だけ)
+    check("取込: セットの後は pdz だけを取り込み、結果表は読まない", read_calls and not any(r for _n, r in read_calls), read_calls)
+    UI.READ_MARGIN_S = 0.2
+    n_read = len(read_calls)
+    check("結果表の読込: 始めると読込中(画面を操作できなくする)", call(C.read_results) and C.reading and view.s.get("reading") is True)
+    check("結果表の読込: 読込中はもう一度始めず、メインのボタンも効かない", not call(C.read_results) and not call(C.main_clicked) and not C.running())
+    check("結果表の読込: 結果表と一緒に読み、終われば読込中を解く",
+          wait_for(lambda: not C.reading, 10) and view.s.get("reading") is False and len(read_calls) == n_read + 1
+          and read_calls[-1][1] is True, read_calls[n_read:])
+    fetch_fail["on"] = True
+    n_alerts = len(view.alerts)
+    check("結果表の読込: 読めなければアラート「読込エラー」で読込中を解く",
+          call(C.read_results) and wait_for(lambda: not C.reading, 10)
+          and any(a[0] == "読込エラー" for a in view.alerts[n_alerts:]), view.alerts[n_alerts:])
+    fetch_fail["on"] = False
 
     # ================================================================ 照射の途中で USB が抜ける(停止と同じ扱い・同じ機器が戻れば自動でつなぎ直す)
     set_values(ID="D", subID="1")

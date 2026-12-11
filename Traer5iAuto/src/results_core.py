@@ -1,96 +1,88 @@
-"""計測値の中身(画面を持たない)。保存先の Results.csv(機器の結果表。このアプリが取り込んだもの)を読み、
-ファイル No ごとの元素の値・誤差を返す。計測値タブの表(各行 / セット)の値を作る。
+"""計測値の中身(画面を持たない)。保存先の pdz(機器の測定ファイル。このアプリがセットの後に取り込んだもの)を読み、
+ファイル No ごとの元素の値・誤差を返す。計測値タブの表(各行 / セット)の値を作る。結果表(Results.csv)は使わない。
 
-Results.csv は、アプリ(モード)が変わるたびに見出しの行が入り、その後ろの列(元素)の並びが変わる。
-見出しの行(先頭が「File #」)が出るたびに見出しを取り替えて読む。値の `< LOD` は "LOD"、空欄・列が無い元素は None。"""
+pdz の型 6 の記録が元素 1 つ分: 名前の字数(4)・名前(UTF-16)・原子番号(4)・フラグ(1)・値(%、float)・float・誤差(float)。
+結果表との対応(手元の pdz で確かめた): 値は小数 4 桁・誤差は 3 倍して小数 4 桁・値が誤差の 3 倍より小さければ "< LOD"。"""
 from __future__ import annotations
 
-import csv, io, os
+import os, struct
 from collections import Counter
 
 from gui_config import UI
+from instrument_files import PDZ_DIR, pdz_records
 from ledger_core import keys_of
 
 LOD = "LOD"
+SIGMA = 3                                   # 結果表の誤差の倍率(結果表の Multiplier 列の値)
 
 
-def _num(text: str):
-    t = (text or "").strip()
-    if not t:
-        return None
-    if t.replace(" ", "").upper().startswith("<LOD"):
-        return LOD
-    try:
-        return float(t)
-    except ValueError:
-        return None
-
-
-def parse(data: bytes) -> dict[str, dict]:
-    """Results.csv の中身 -> {ファイル No(文字): {"app": モード, "vals": {元素: 数 / "LOD" / None}, "errs": {元素: 数 / None},
-    "elements": その行の見出しにある元素の集合}}"""
-    try:
-        text = data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        text = data.decode("cp932", "replace")
-    out: dict[str, dict] = {}
-    head: list[str] = []
-    for row in csv.reader(io.StringIO(text)):
-        if not row:
+def parse_pdz(data: bytes) -> dict:
+    """pdz の中身 -> {"vals": {元素: 数 / "LOD" / None}, "errs": {元素: 数 / None}, "elements": この回で測った元素の集合}"""
+    found = {}
+    for kind, body in pdz_records(data):
+        if kind != 6:
             continue
-        if row[0].strip() == "File #":
-            head = [h.strip() for h in row]
-            continue
-        no = row[0].strip()
         try:
-            no = str(int(float(no)))
-        except ValueError:
+            n = struct.unpack_from("<I", body, 0)[0]
+            name = body[4:4 + 2 * n].decode("utf-16-le")
+            value, _, err = struct.unpack_from("<3f", body, 4 + 2 * n + 5)
+        except (struct.error, UnicodeDecodeError):
             continue
-        cells = dict(zip(head, row))
-        vals, errs, have = {}, {}, set()
-        for el in UI.VALUES_ELEMENTS:
-            if el in cells:
-                have.add(el)
-            vals[el] = _num(cells.get(el, ""))
-            errs[el] = _num(cells.get(el + " Err", ""))
-            if errs[el] == LOD:
-                errs[el] = None
-        out[no] = {"app": (cells.get("Application") or "").strip(), "vals": vals, "errs": errs, "elements": have}
-    return out
+        found[name] = (value, err)
+    vals, errs = {}, {}
+    for el in UI.VALUES_ELEMENTS:
+        value, err = found.get(el, (None, None))
+        vals[el] = None if value is None else LOD if value < SIGMA * err else round(value, 4)
+        errs[el] = None if err is None else round(SIGMA * err, 4)
+    return {"vals": vals, "errs": errs, "elements": {el for el in UI.VALUES_ELEMENTS if el in found}}
 
 
-class ResultsFile:
-    """保存先の Results.csv(更新されたときだけ読み直す)"""
+class PdzFolder:
+    """保存先の pdz/NNNNN-<モード>.pdz(増えた・変わったファイルだけ読み直す)。records = {ファイル No(文字): 結果 + "app": モード}"""
 
     def __init__(self, folder: str):
-        self.path = os.path.join(folder, "Results.csv")
-        self._sig = None
+        self.path = os.path.join(folder, PDZ_DIR)
+        self._read: dict[str, tuple] = {}            # 名前 -> (更新日時と大きさ, 結果)
         self.records: dict[str, dict] = {}
 
     def load(self) -> dict[str, dict]:
         try:
-            st = os.stat(self.path)
+            with os.scandir(self.path) as it:
+                files = [(e.name, e.path, e.stat()) for e in it if e.name.lower().endswith(".pdz")]
         except OSError:
-            self._sig, self.records = None, {}
-            return self.records
-        sig = (st.st_mtime_ns, st.st_size)
-        if sig != self._sig:
-            try:
-                with open(self.path, "rb") as f:
-                    self.records = parse(f.read())
-                self._sig = sig
-            except OSError:
-                self.records = {}
-        return self.records
+            files = []
+        read, records = {}, {}
+        for name, path, st in sorted(files, key=lambda f: f[2].st_mtime_ns):     # 同じ No があれば新しいほうを使う
+            head, _, rest = name.partition("-")
+            if not head.isdigit():
+                continue
+            sig = (st.st_mtime_ns, st.st_size)
+            old = self._read.get(name)
+            if old is None or old[0] != sig:
+                try:
+                    with open(path, "rb") as f:
+                        old = (sig, {"app": rest[:-4], **parse_pdz(f.read())})
+                except OSError:
+                    continue
+            read[name] = old
+            records[str(int(head))] = old[1]
+        self._read, self.records = read, records
+        return records
 
     def candidates(self) -> dict[str, list[str]]:
-        """元素 -> その元素を測れるモード(Results.csv の見出しにその元素がある)。UI.VALUES_MODE_ORDER のモードだけを、その順で"""
+        """元素 -> その元素を測れるモード(取り込んだ pdz にその元素がある)。UI.VALUES_MODE_ORDER のモードだけを、その順で"""
         have: dict[str, set] = {el: set() for el in UI.VALUES_ELEMENTS}
         for r in self.records.values():
             for el in r["elements"]:
                 if r["app"] in UI.VALUES_MODE_ORDER:
                     have[el].add(r["app"])
         return {el: [m for m in UI.VALUES_MODE_ORDER if m in ms] for el, ms in have.items()}
+
+
+def missing_pdz(book, records: dict) -> list[str]:
+    """台帳の有効な行のうち、pdz が保存先に無い(か、モードが違う)ファイル No"""
+    nos = {r["No"].strip(): r["モード"] for r in book.rows.values() if not r["failed"] and r["No"].strip().isdigit()}
+    return sorted((n for n, mode in nos.items() if records.get(str(int(n)), {}).get("app") != mode), key=int)
 
 
 def text(v) -> str:
@@ -131,7 +123,7 @@ def shown_ids(book, rids) -> list[str]:
 def set_rows(book, records: dict, modes: dict) -> list[dict]:
     """資料の行(親): 台帳の Database・ID・subID が同じ行を 1 組にする(同じ試料の同じ箇所を続けて測ったもの。
     セット番号は使わない。ID が空の行は 1 行で 1 組)。平均はせず、元素ごとに使用モードの行の値をそのまま出す。
-    その組で使用モードが 2 行以上(重複)・台帳と結果表でモードが違う行の値は出さず、⚠ を付ける。出す行の無い組は出さない。
+    その組で使用モードが 2 行以上(重複)・台帳と pdz でモードが違う行の値は出さず、⚠ を付ける。出す行の無い組は出さない。
     kids = 組の測定ごとの行(開いたとき親の下に出す。adopted = 元素ごとに親の値に使われたか)。
     rids は失敗の行も含む組の行すべて(台帳で選んで消せるように)"""
     groups: dict = {}
@@ -182,10 +174,10 @@ def live_rows(book) -> list[dict]:
     return out
 
 
-def values_payload(book, results: ResultsFile, picks: dict, show_err: bool = False) -> dict:
+def values_payload(book, results: PdzFolder, picks: dict, show_err: bool = False) -> dict:
     """計測値タブの表: show_err(誤差を下の段に出す)・cols(名前の並び)・n_head(先頭の列の数)・
     rows(資料の行 = set_rows。kids を持つ)・live(計測中の行)・modes(元素 -> 使用モード)・menu(元素 -> 候補のモード)。
-    台帳(book = LedgerBook)の行を、ファイル No で結果表の行と照らす。失敗の行は出さない"""
+    台帳(book = LedgerBook)の行を、ファイル No で pdz の値と照らす。失敗の行は出さない"""
     records = results.load()
     cand = results.candidates()
     els = UI.VALUES_ELEMENTS

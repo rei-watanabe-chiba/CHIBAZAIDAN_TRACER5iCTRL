@@ -6,7 +6,7 @@
 """
 from __future__ import annotations
 
-import json, os, shutil, sys, tempfile
+import json, os, shutil, sys, tempfile, struct
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Traer5iAuto", "src")
 sys.path.insert(0, SRC)
@@ -236,34 +236,37 @@ try:
     import results_core as rs
     vdir = os.path.join(tmp, "values")
     book2 = lc.LedgerBook(vdir, os.path.join(tmp, "values_ledger.json"))
-    obs = "File #,DateTime,Application,ElapsedTime,Mn,Mn Err,Fe,Fe Err,Zn,Zn Err,Rb,Rb Err,Sr,Sr Err,Y,Y Err,Zr,Zr Err,Nb,Nb Err"
-    mud = ("File #,DateTime,Application,ElapsedTime,K,K Err,Ca,Ca Err,Ti,Ti Err,Mn,Mn Err,Fe,Fe Err,Zn,Zn Err,Rb,Rb Err,Sr,Sr Err,"
-           "Y,Y Err,Zr,Zr Err,Nb,Nb Err")
-    csv_text = "\n".join([
-        obs,
-        "1,04-24-2025 14:34,Obsidian,60,1.0,0.1,2.0,0.2,0.1,0.01,0.2,0.02,0.3,0.03,0.4,0.04,0.5,0.05,0.6,0.06",
-        "2,04-24-2025 14:36,Obsidian,60,3.0,0.3,4.0,0.4,0.1,0.01,0.2,0.02,0.3,0.03,0.4,0.04,0.5,0.05,0.6,0.06",
-        mud,
-        "3,04-24-2025 14:40,Mudrock Air,30,2.5,0.25,0.35,0.035,0.16,0.016,< LOD,0.001,0.4,0.04,0.003,0.0003,0.03,0.003,0.01,0.001,"
-        "0.004,0.0004,0.02,0.002,0.003,0.0003",
-        "4,04-24-2025 14:42,Mudrock Air,30,3.5,0.35,0.45,0.045,0.18,0.018,< LOD,0.002,0.6,0.06,0.005,0.0005,0.05,0.005,0.03,0.003,"
-        "0.006,0.0006,0.04,0.004,0.005,0.0005",
-        obs,
-        "7,04-24-2025 15:00,Obsidian,60,5.0,0.5,6.0,0.6,0.1,0.01,0.2,0.02,0.3,0.03,0.4,0.04,0.5,0.05,0.6,0.06",
-    ]) + "\n"
-    os.makedirs(vdir, exist_ok=True)
-    with open(os.path.join(vdir, "Results.csv"), "wb") as f:
-        f.write(("\ufeff" + csv_text).encode("utf-8"))
-    rf = rs.ResultsFile(vdir)
+    def pdz(values):                                          # {元素: (値 %, 誤差の 1/3)} の pdz(型 6 の記録)
+        out = b""
+        for name, (v, e) in values.items():
+            body = struct.pack("<I", len(name)) + name.encode("utf-16-le") + struct.pack("<IB3f", 1, 0, v, 0, e)
+            out += struct.pack("<HI", 6, len(body)) + body
+        return out
+    obs_els = ("Mn", "Fe", "Zn", "Rb", "Sr", "Y", "Zr", "Nb")
+    mud_els = ("K", "Ca", "Ti") + obs_els
+    def obsidian(mn, fe):
+        return pdz({el: (v, v / 30) for el, v in zip(obs_els, (mn, fe, .1, .2, .3, .4, .5, .6))})
+    def mudrock(k, mn_err, fe):
+        d = {el: (v, v / 30) for el, v in zip(mud_els, (k, .35, .16, .001, fe, .003, .03, .01, .004, .02, .003))}
+        d["Mn"] = (0.0001, mn_err)                            # 誤差の 3 倍より小さい = < LOD
+        return pdz(d)
+    os.makedirs(os.path.join(vdir, "pdz"), exist_ok=True)
+    for no, app, data in (("1", "Obsidian", obsidian(1.0, 2.0)), ("2", "Obsidian", obsidian(3.0, 4.0)),
+                          ("3", "Mudrock Air", mudrock(2.5, .001, .4)), ("4", "Mudrock Air", mudrock(3.5, .002, .6)),
+                          ("7", "Obsidian", obsidian(5.0, 6.0))):
+        with open(os.path.join(vdir, "pdz", f"{int(no):05d}-{app}.pdz"), "wb") as f:
+            f.write(data)
+    rf = rs.PdzFolder(vdir)
     rec = rf.load()
-    check("計測値: 見出しの行が出るたびに列を読み替える(Obsidian の後に Mudrock Air、また Obsidian)",
-          set(rec) == {"1", "2", "3", "4", "7"} and rec["7"]["vals"]["Fe"] == 6.0 and rec["3"]["vals"]["K"] == 2.5, sorted(rec))
-    check("計測値: < LOD は LOD・そのモードの見出しに無い元素は None",
+    check("計測値: pdz の名前の No とモード・中の元素の値と誤差(3 倍・小数 4 桁)を読む",
+          set(rec) == {"1", "2", "3", "4", "7"} and rec["7"]["vals"]["Fe"] == 6.0 and rec["3"]["vals"]["K"] == 2.5
+          and rec["3"]["errs"]["K"] == 0.25 and rec["7"]["app"] == "Obsidian", sorted(rec))
+    check("計測値: 値が誤差の 3 倍より小さければ LOD・その pdz に無い元素は None",
           rec["3"]["vals"]["Mn"] == "LOD" and rec["1"]["vals"]["K"] is None and rec["1"]["errs"]["K"] is None)
     cand = rf.candidates()
     check("計測値: 元素ごとの候補モード(Obsidian 優先の並び)。K・Ca・Ti は Mudrock Air だけ",
           cand["K"] == ["Mudrock Air"] and cand["Mn"] == ["Obsidian", "Mudrock Air"], cand)
-    rf2 = rs.ResultsFile(vdir)
+    rf2 = rs.PdzFolder(vdir)
     rf2.records = {str(i): {"app": m, "elements": {"Mn"}} for i, m in enumerate(("Glass Dual", "Mudrock Air", "Precious Metals 2"))}
     check("計測値: 使用モードの候補は Obsidian と Mudrock Air だけ", rf2.candidates()["Mn"] == ["Mudrock Air"], rf2.candidates()["Mn"])
     check("計測値: 表の文字(% を ppm の整数に・LOD は「LOD」・無いは「-」)", rs.text("LOD") == "LOD" and rs.text(None) == "-" and rs.text(1.5) == "15000" and rs.text(0.0163) == "163" and rs.text(40.1568) == "401568")
@@ -273,7 +276,7 @@ try:
     book2.close_turn(tid)
     book2.add_measurement("2", "Obsidian", {"ID": "A-1", "subID": "2"})                        # subID が違う = 別の組(セット番号なし)
     book2.add_measurement("4", "Mudrock Air", {"ID": "A-1", "subID": "2"})
-    book2.add_measurement("9", "Obsidian", {"ID": "B"})                                        # 結果表に無い回
+    book2.add_measurement("9", "Obsidian", {"ID": "B"})                                        # pdz が無い回
     n, h = len(UI.VALUES_ELEMENTS), len(UI.VALUES_HEAD)
     pay = lambda picks=None, err=False: rs.values_payload(book2, rf, picks or {}, err)
     p_sets = pay()
@@ -294,7 +297,7 @@ try:
     check("計測値: 誤差は元素と同じ順で別に渡す(無い元素は空)",
           three["errs"][0] == "2500" and kids[0]["errs"][0] == "" and len(three["errs"]) == n and not p_sets["show_err"]
           and pay(err=True)["show_err"], three["errs"])
-    check("計測値: 結果表に無い回の組は「-」", got[2][0] == "B" and got[2][h:] == ["-"] * n, got[2])
+    check("計測値: pdz が無い回の組は「-」", got[2][0] == "B" and got[2][h:] == ["-"] * n, got[2])
     p_pick = pay({"Mn": "Mudrock Air", "Fe": "Nothing"})
     check("計測値: 元素ごとにモードを選べる(Mn を Mudrock Air に → LOD)・候補に無い選択は候補の先頭に戻す",
           p_pick["rows"][0]["cells"][h + 3] == "LOD" and p_pick["modes"]["Fe"] == "Obsidian"
@@ -308,9 +311,9 @@ try:
     check("計測値: 失敗の行は組の値にも No にも測定ごとの行にも入れない(選択には含める)",
           d["cells"][2] == "2・4" and d["warn"] == "" and d["cells"][h + 3] == "30000" and len(d["rids"]) == 3 and len(d["kids"]) == 2, d)
     book2.delete([dup])
-    wrong = book2.add_measurement("7", "Mudrock Air", {"ID": "C"})                             # 結果表では 7 は Obsidian
+    wrong = book2.add_measurement("7", "Mudrock Air", {"ID": "C"})                             # pdz では 7 は Obsidian
     d = pay()["rows"][-1]
-    check("計測値: 台帳と結果表でモードが違う行は ⚠(モード不一致)で値を出さない",
+    check("計測値: 台帳と pdz でモードが違う行は ⚠(モード不一致)で値を出さない",
           d["warn"] == UI.VALUES_MISMATCH and d["cells"][h:] == ["-"] * n, d)
     book2.delete([wrong])
     sel_sets = pay()
@@ -325,8 +328,10 @@ try:
     check("計測値: 台帳の行を選ぶための rids(資料の行 = その組の行すべて / 測定ごとの行 = その行 1 つ)",
           [len(r["rids"]) for r in sel_sets["rows"]] == [2, 2, 1] and all(len(k["rids"]) == 1 for r in sel_sets["rows"] for k in r["kids"]),
           [len(r["rids"]) for r in sel_sets["rows"]])
-    check("計測値: Results.csv が無ければ全部「-」(読めなくても落ちない)",
-          rs.ResultsFile(os.path.join(tmp, "none")).load() == {})
+    check("計測値: pdz のフォルダが無ければ全部「-」(読めなくても落ちない)",
+          rs.PdzFolder(os.path.join(tmp, "none")).load() == {})
+    check("計測値: 台帳の有効な行のうち pdz が無い No(読込で取り込む分)", rs.missing_pdz(book2, rf.records) == ["9"],
+          rs.missing_pdz(book2, rf.records))
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

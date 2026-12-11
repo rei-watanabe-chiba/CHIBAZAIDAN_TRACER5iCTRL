@@ -12,7 +12,7 @@
 """
 from __future__ import annotations
 
-import ctypes, json, os, shutil, sys, tempfile, threading, time
+import ctypes, json, os, shutil, sys, tempfile, threading, time, struct
 from ctypes import wintypes as wt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -108,7 +108,7 @@ def connect(host=None, source=None, refused_wait=None):
 dc.connect_link = connect
 ctl_mod.pdz_rows = lambda **k: list(dev.records)
 fetched = []
-ctl_mod.fetch_measurements = lambda folder, nos, **k: (fetched.append(list(nos)), ([f"{n}.pdz" for n in nos] + ["Results.csv"], []))[1]
+ctl_mod.fetch_measurements = lambda folder, nos, **k: (fetched.append(list(nos)), ([f"{n}.pdz" for n in nos], []))[1]
 dl.NOTE = lambda *_: None
 dl.AUTO_CONNECT = False
 
@@ -365,7 +365,8 @@ def scenario(win):
               and UI.LEDGER_LIVE in state("ledger")["rows"][-1]["cells"][2]
               and not app.api.ledger_cell(state("ledger")["rows"][-1]["id"], "備考", "x"), state("ledger"))
         check("計測: 2 回とも終わると(ログに「完了」)台帳に 2 行・取り込み・行は ✓✓・ボタンは「↻ 画面更新」",
-              wait_for(lambda: not C.running() and C.run_turn is None, 60) and any(l.startswith("完了(") for l in logs)
+              wait_for(lambda: not C.running() and C.run_turn is None, 60)
+              and wait_for(lambda: any(l.startswith("完了(") for l in logs), 10)    # ログは画面から届くので少し遅れる
               and [rw["No"] for rw in C.ledger.book.rows.values()] == ["901", "902"] and fetched == [["901", "902"]]
               and wait_for(lambda: btn()[0] == UI.MAIN_BUTTON["update"][0], 5)
               and [r["no"] for r in state("modes")["rows"]] == [UI.MODE_ROW_STATE["done"]] * 2,
@@ -455,13 +456,17 @@ def scenario(win):
         check("台帳: 削除は確かめてから(いいえなら消さない)", wait_for(lambda: js("document.getElementById('ask').open"))
               and js("document.getElementById('ask').querySelector('.no').click() || true") and len(L()["rows"]) == 2)
         # ---- 計測値タブ: 見出しのクリックで使用モードを切り替える
-        os.makedirs(am.TRACER_DIR, exist_ok=True)
-        with open(os.path.join(am.TRACER_DIR, "Results.csv"), "w", encoding="utf-8") as f:
-            f.write("File #,DateTime,Application,ElapsedTime,Mn,Mn Err\n1,x,Obsidian,60,1.0,0.1\n"
-                    "File #,DateTime,Application,ElapsedTime,K,K Err,Mn,Mn Err\n2,x,Mudrock Air,30,2.0,0.2,3.0,0.3\n")
+        os.makedirs(os.path.join(am.TRACER_DIR, "pdz"), exist_ok=True)
+        for no, mode, els in ((1, "Obsidian", ("Mn",)), (2, "Mudrock Air", ("K", "Mn"))):
+            body = b""
+            for el in els:
+                rec = struct.pack("<I", len(el)) + el.encode("utf-16-le") + struct.pack("<IB3f", 1, 0, 1.0, 0, 0.01)
+                body += struct.pack("<HI", 6, len(rec)) + rec
+            with open(os.path.join(am.TRACER_DIR, "pdz", f"{no:05d}-{mode}.pdz"), "wb") as f:
+                f.write(body)
         head = lambda n: (f"[...document.querySelectorAll('#values-table .vt-h')].find(h => h.firstChild.textContent === '{n}')")
         label = lambda n: js(f"({head(n)} || {{querySelector: () => null}}).querySelector('.mode')?.textContent || ''")
-        app.bridge.run(lambda: C._show_ledger())                        # Results.csv を書いたので表を作り直す
+        app.bridge.run(lambda: C._show_ledger())                        # pdz を書いたので表を作り直す
         js("document.querySelector('#ledger-tabs button[data-tab=values]').click()")
         check("計測値: 切り替え先がある元素の見出しは押せる・無い元素は鍵の印",
               wait_for(lambda: label("Mn") == "Obs") and js(f"{head('Mn')}.classList.contains('switch')")
@@ -496,6 +501,14 @@ def scenario(win):
               wait_for(lambda: js(kids) == 2) and js("document.querySelector('#values-table .vt-row.set .chev').textContent") == "▾"
               and js("document.getElementById('values-open').textContent") == UI.VALUES_CLOSE_ALL,
               js(kids))
+        n_read = len(fetched)
+        js("document.getElementById('read-results').click()")
+        check("結果表の読込: ボタンを押すと閉じられないダイアログを出し、Esc でも閉じない",
+              wait_for(lambda: js("document.getElementById('reading').open"))
+              and js("document.getElementById('reading').dispatchEvent(new Event('cancel', {cancelable: true}))") is False
+              and js("document.getElementById('reading').open"))
+        check("結果表の読込: 読み終わるとダイアログを閉じる",
+              wait_for(lambda: not js("document.getElementById('reading').open"), 15) and len(fetched) == n_read + 1, fetched)
         js("document.getElementById('values-open').click()")
         check("計測値: 「すべて閉じる」で閉じ、「すべて開く」で開く",
               wait_for(lambda: js(kids) == 0) and js("document.getElementById('values-open').textContent") == UI.VALUES_OPEN_ALL

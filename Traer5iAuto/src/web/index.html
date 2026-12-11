@@ -76,7 +76,7 @@
     <div class="tbl" id="values-table" hidden></div>
     <div class="hint" id="values-hint" hidden></div>
     <div class="bar" id="ledger-bar"><nav class="btabs" id="ledger-tabs"><button data-tab="ledger" class="on" data-ui="LBL_LEDGER"></button><button data-tab="values" data-ui="TAB_VALUES"></button></nav>
-      <span class="sp"></span><span class="note side" id="ledger-path"></span><button class="tool" id="ledger-folder" data-ui="BTN_SAVE_TO"></button>
+      <span class="sp"></span><button class="tool" id="read-results" data-ui="BTN_READ"></button><span class="note side" id="ledger-path"></span><button class="tool" id="ledger-folder" data-ui="BTN_SAVE_TO"></button>
       <span class="note side" id="values-unit" data-ui="VALUES_UNIT" hidden></span><button class="tool" id="values-err" data-ui="VALUES_ERR_LABEL" hidden></button><button class="tool" id="values-open" hidden></button></div>
   </section>
   <div class="sash" data-i="1"><i></i></div>
@@ -89,6 +89,7 @@
 <!-- 照射前の確認(安全確認をすべてチェックするまで「照射開始」は押せない。Enter・Esc はキャンセル)/ 知らせ -->
 <dialog id="confirm"><div class="icon"></div><p class="lead"></p><div class="checks"></div>
   <div class="row"><button class="ok"></button><button class="cancel">キャンセル</button></div></dialog>
+<dialog id="reading"><p class="title" data-ui="READ_LEAD"></p><p class="text" data-ui="READ_NOTE"></p></dialog>
 <dialog id="message"><p class="title"></p><p class="text"></p><div class="row"><button class="close">OK</button></div></dialog>
 <dialog id="ask"><p class="title"></p><p class="text"></p><div class="row"><button class="yes">はい</button><button class="no">いいえ</button></div></dialog>
 <div class="menu" id="menu" hidden></div>

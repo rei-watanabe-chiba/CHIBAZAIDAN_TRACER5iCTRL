@@ -48,7 +48,17 @@ app.on("mini_view", parts => {
   for (const b of $("mini-views").children) b.classList.toggle("on", b.dataset.view === app.UI.MINI_NONE ? !parts.length : parts.includes(b.dataset.view));
   fitMini();
 });
-app.on("settings_lock", on => { $("pass").disabled = on; $("skip").disabled = on; });
+app.on("settings_lock", on => { $("pass").disabled = on; $("skip").disabled = on; $("read-results").disabled = on; });
+// 結果表の読込: 読んでいる間は閉じられないダイアログで画面を操作できなくする(終わりは Python の側が知らせる)
+$("read-results").addEventListener("click", () => api().read_results());
+const reading = $("reading");
+reading.addEventListener("cancel", e => e.preventDefault());
+reading.addEventListener("keydown", e => { if (e.key === "Escape") e.preventDefault(); });
+reading.addEventListener("close", () => { if (reading.dataset.on) reading.showModal(); });
+app.on("reading", on => {
+  reading.dataset.on = on ? "1" : "";
+  if (on && !reading.open) reading.showModal(); else if (!on && reading.open) reading.close();
+});
 $("skip").addEventListener("change", () => api().set_skip_phases($("skip").checked));
 $("pass").addEventListener("input", () => {
   const v = $("pass").value.replace(/[^0-9]/g, "");            // 半角数字だけ

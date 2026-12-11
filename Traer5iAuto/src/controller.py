@@ -194,7 +194,7 @@ class LedgerModel:
         self.on_values = lambda: None                 # 欄の値が変わった(状態の欄の右・入力の検査)
         self.on_view = lambda: None                   # 台帳の表を映し直す(画面の側)
         self.log = lambda msg: None
-        self.results = rc.ResultsFile(folder)         # 計測値タブの元(保存先の Results.csv)
+        self.results = rc.PdzFolder(folder)           # 計測値タブの元(保存先の pdz)
         self.values_modes: dict[str, str] = {}        # 元素 -> 使用モード(セット表示。無い元素は候補の先頭)
         self.values_err = False                       # 計測値タブで誤差を下の段に出す
 
@@ -234,7 +234,7 @@ class LedgerModel:
             rows.append({"id": rid, "cells": cells, "tag": tag, "locked": r["turn"] is not None and r["turn"] in live})
         return {"cols": UI.LEDGER_COLS, "rows": rows, "folder": os.path.abspath(self.folder), "saved": self.saved}
 
-    # ---- 計測値タブ(台帳の行と Results.csv を ファイル No で照らす。値は表示のためだけで、台帳には書かない)
+    # ---- 計測値タブ(台帳の行と pdz を ファイル No で照らす。値は表示のためだけで、台帳には書かない)
     def values_settings(self) -> dict:
         return {"values_modes": dict(self.values_modes), "values_err": self.values_err}
 
@@ -452,6 +452,7 @@ class Controller:
         self.set_each = s.get("set_each", True)
         self.worker: threading.Thread | None = None
         self.status_busy = False
+        self.reading = False                          # 結果表を読込中(画面はダイアログで操作できない)
         self.started_at = 0.0
         self.step = ""
         self.cur = (0, 1)
@@ -566,7 +567,7 @@ class Controller:
             self.view.end_button(True, True)
 
     def main_clicked(self):
-        if not self.btn_enabled:
+        if not self.btn_enabled or self.reading:
             return
         if self.btn_mode == "login" and self._running() and self.waiting == "login":
             self._set_button("busy", UI.BUSY_TEXT["login"])
@@ -839,7 +840,7 @@ class Controller:
             return
         items = pending if remeasure else self.modes.ids()
         plan = list(zip(self.modes.modes_of(items), map(self.modes.phases, items)))
-        if self.input_issues or not plan:
+        if self.input_issues or not plan or self.reading:
             return
         self.view.detail("")
         self._set_status("状態確認中")
@@ -902,13 +903,52 @@ class Controller:
         self.post(self._stage, "取得中")
         try:
             link = dl.current_link() or dl.LINK
-            saved, missing = fetch_measurements(folder, nos, **({"host": link.host, "source": link.source} if link else {}))
-            self.post(self._log, f"取込 pdz {len(saved) - 1} 件・{RESULTS}")
-            self.post(self._show_ledger)                   # 計測値タブに Results.csv の値を映す
+            saved, missing = fetch_measurements(folder, nos, results=False,
+                                                **({"host": link.host, "source": link.source} if link else {}))
+            self.post(self._log, f"取込 pdz {len(saved)} 件")
+            self.post(self._show_ledger)                   # 計測値タブに pdz の値を映す
             if missing:
                 self.post(self._alert, *rules.alert_parts("pdz_missing", nos=", ".join(missing)))
         except Exception as e:
             self.post(self._alert, *rules.alert_parts("fetch", nos=", ".join(nos), err=e))
+
+    # ---- 結果表の読込(ボタン。セットの外だけ。2026-12-11 ユーザーの判断)
+    def read_results(self) -> bool:
+        """「結果表の読込」: 機器の Results.csv を保存先へ読み、台帳にあって保存先に無い pdz も取り込む。始めたら True"""
+        if self._running() or self.reading or self._confirm is not None:
+            return False
+        if not self.device.alive() or self.dev[0] == "trigger":
+            self.view.message(UI.READ_CANNOT, UI.READ_NO_DEVICE)
+            return False
+        self.reading = True
+        self.view.reading(True)
+        nos = rc.missing_pdz(self.ledger.book, self.ledger.results.load())
+        link = dl.current_link() or dl.LINK
+        where = {"host": link.host, "source": link.source} if link else {}
+        folder = self.ledger.folder
+
+        def job():
+            try:
+                time.sleep(UI.READ_MARGIN_S)           # 前後に間をあける(直前・直後の機器の操作と重ねない)
+                saved, missing = fetch_measurements(folder, nos, **where)
+                time.sleep(UI.READ_MARGIN_S)
+                self.post(self._read_done, len(saved) - 1, missing, None)
+            except Exception as e:
+                self.post(self._read_done, 0, [], e)
+
+        threading.Thread(target=job, daemon=True).start()
+        return True
+
+    def _read_done(self, count: int, missing: list, error):
+        self.reading = False
+        self.view.reading(False)
+        if error is not None:
+            self._alert(*rules.alert_parts("read", err=error))
+            return
+        self._log(f"取込 {RESULTS}" + (f"・pdz {count} 件" if count else ""))
+        if missing:
+            self._alert(*rules.alert_parts("pdz_missing", nos=", ".join(missing)))
+        self._show_ledger()
 
     def _results_after(self, last_no: int) -> list[dict]:
         link = dl.current_link() or dl.LINK

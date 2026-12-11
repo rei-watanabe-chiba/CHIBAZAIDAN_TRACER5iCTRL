@@ -165,10 +165,10 @@ PDZ_DIR = "pdz"                          # 保存先の中の pdz 置き場
 
 
 def fetch_measurements(folder: str, sample_nos: list[str], retries=5, wait=1.0,
-                       connect=None, host=HOST, source=None) -> tuple[list[str], list[str]]:
+                       connect=None, host=HOST, source=None, results=True) -> tuple[list[str], list[str]]:
     """一連の測定のデータを保存先に取り込む(1回の接続で)。(保存したパス, 機器に無かった No) を返す
       - <folder>/pdz/NNNNN-<アプリ名>.pdz : ファイル No が sample_nos の pdz(一覧に現れるまで retries 回確かめる)
-      - <folder>/Results.csv             : 機器の結果表(既存は上書き)。途中で止まった回の pdz・行もそのまま(分けるのは台帳だけ)"""
+      - <folder>/Results.csv(results=True のときだけ): 機器の結果表(既存は上書き)。途中で止まった回の pdz・行もそのまま(分けるのは台帳だけ)"""
     want = {int(n): str(n) for n in sample_nos}
     connect = connect or (lambda: Instrument(host, source=source))   # 本体画面の接続と同じ機器・同じ接続へ
     pdz_dir = os.path.join(folder, PDZ_DIR)
@@ -188,20 +188,29 @@ def fetch_measurements(folder: str, sample_nos: list[str], retries=5, wait=1.0,
         for no in sorted(found):
             saved.append(os.path.join(pdz_dir, found[no]))
             write_atomic(saved[-1], inst.get(f"{DATA_DIR}\\{found[no]}"))
-        saved.append(os.path.join(folder, RESULTS))
-        write_atomic(saved[-1], inst.get(f"{DATA_DIR}\\{RESULTS}"))
+        if results:
+            saved.append(os.path.join(folder, RESULTS))
+            write_atomic(saved[-1], inst.get(f"{DATA_DIR}\\{RESULTS}"))
     return saved, [want[n] for n in want if n not in found]
 
 
-def pdz_time(data: bytes) -> str:
-    """pdz の中の測定時間(秒。結果画面の「時間」・結果表の ElapsedTime と同じ値)。読めなければ ""。
-    pdz は [型 2 バイト・長さ 4 バイト・中身] の記録の並びで、型 2 の中身の 40 バイト目の float"""
+def pdz_records(data: bytes):
+    """pdz の中身を (型, 中身) の並びで返す(pdz は [型 2 バイト・長さ 4 バイト・中身] の記録の並び)。途中で切れていれば、そこまで"""
     i = 0
     while i + 6 <= len(data):
         kind, n = struct.unpack_from("<HI", data, i)
-        if kind == 2 and n >= 44 and i + 50 <= len(data):
-            return f"{struct.unpack_from('<f', data, i + 46)[0]:.1f}"
+        if i + 6 + n > len(data):
+            return
+        yield kind, data[i + 6:i + 6 + n]
         i += 6 + n
+
+
+def pdz_time(data: bytes) -> str:
+    """pdz の中の測定時間(秒。結果画面の「時間」・結果表の ElapsedTime と同じ値)。型 2 の中身の 40 バイト目の float。
+    読めなければ """""
+    for kind, body in pdz_records(data):
+        if kind == 2 and len(body) >= 44:
+            return f"{struct.unpack_from('<f', body, 40)[0]:.1f}"
     return ""
 
 

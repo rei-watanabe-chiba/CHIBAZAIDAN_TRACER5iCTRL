@@ -244,7 +244,7 @@ app.on("ledger", d => {
 });
 
 
-// ---- 計測値タブ(台帳の行と Results.csv の値。資料の行を開くと測定ごとの行が下に出る。元素の見出しのクリックで使用モードを切り替える。切り替え先が無い元素は鍵の印)
+// ---- 計測値タブ(台帳の行と pdz の値。資料の行を開くと測定ごとの行が下に出る。元素の見出しのクリックで使用モードを切り替える。切り替え先が無い元素は鍵の印)
 const modeShort = (ui, m) => ui.VALUES_MODE_SHORT[m] || m.slice(0, 3);
 let valuesOpen = new Set(), valuesSeen = new Set();                // 開いている資料の行(id)・見たことのある資料の行(⚠ の行は初めて出たとき開く)
 function showLedgerTab(name) {

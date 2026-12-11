@@ -344,6 +344,10 @@ class Api:
                 self._app.ctl._show_ledger(); self._app.ctl._save()
         return self._do(job)
 
+    def read_results(self):
+        """「結果表の読込」"""
+        return self._do(self._app.ctl.read_results)
+
     def open_folder(self):
         """「保存先」: 保存先のフォルダを開く(ファイルは開かない)"""
         os.startfile(os.path.abspath(self._app.ctl.ledger.folder))
@@ -783,6 +787,9 @@ class WebApp:
 
     def lock_info(self, on, values):
         self.emit("info", {"locked": bool(on), "values": values}, replace=True)
+
+    def reading(self, on):
+        self.emit("reading", bool(on), replace=True)
 
     def lock_settings(self, on):
         self.emit("settings_lock", bool(on), replace=True)
