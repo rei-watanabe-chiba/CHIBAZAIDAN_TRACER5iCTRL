@@ -146,7 +146,7 @@ class DemoDevice:
             title = "" if inject in ("empty", "title") else m["app"]
             self.result = {"sample_no": str(self.no), "inst_time": f"{inst:.1f}", "title": title,
                            "empty": inject == "empty"}
-            # Spectrometer Mode の回は結果表に時間が無い(pdz だけ。results_rows が時間なしで足す)
+            # Spectrometer Mode の回は結果表に時間が無い(pdz だけ)
             self.records.append({"File #": str(self.no), "Application": m["app"],
                                  "ElapsedTime": "" if m["app"] == "Spectrometer Mode" else f"{inst:.1f}"})
             kind = "empty" if inject == "empty" else "result"

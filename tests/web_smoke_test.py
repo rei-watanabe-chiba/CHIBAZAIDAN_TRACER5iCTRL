@@ -106,7 +106,7 @@ def connect(host=None, source=None, refused_wait=None):
         dl.LINK = lk
     return lk
 dc.connect_link = connect
-ctl_mod.results_rows = lambda **k: list(dev.records)
+ctl_mod.pdz_rows = lambda **k: list(dev.records)
 fetched = []
 ctl_mod.fetch_measurements = lambda folder, nos, **k: (fetched.append(list(nos)), ([f"{n}.pdz" for n in nos] + ["Results.csv"], []))[1]
 dl.NOTE = lambda *_: None

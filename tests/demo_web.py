@@ -144,7 +144,7 @@ def build():
             dl.LINK = lk
         return lk
     dc.connect_link = connect
-    ctl_mod.results_rows = lambda **k: list(dev.records)     # 機器の結果表(再開のときの確かめ)はデモの機器から
+    ctl_mod.pdz_rows = lambda **k: list(dev.records)     # 機器の記録(再開のときの確かめ)はデモの機器から
 
     def fetch(folder, nos, **k):                              # 取り込みのまね(取得中に停止を押せるか見られるよう 2 秒かける)
         time.sleep(2.0)

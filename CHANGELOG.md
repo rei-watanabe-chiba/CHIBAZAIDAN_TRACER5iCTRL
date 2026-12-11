@@ -4,6 +4,10 @@
 
 ## 2026-12-11
 
+### 変更: 接続が切れた回の確かめは pdz を使う
+- 変更: 開始の前と、接続が切れた後の確かめで、結果表(`Results.csv`)を読まないようにした。開始の前は機器の pdz の名前だけを読み、確かめるときは新しい回の pdz を読んで測定時間を取る(`instrument_files.pdz_rows` / `pdz_time`)。2026-12-11 ユーザーの判断。
+- テスト用データで確認(logic・controller・web_smoke = 背面)。pdz の測定時間は、手元の pdz 98 件すべてで結果表の ElapsedTime と一致した。実機・接続の切断では未確認。
+
 ### 修正: 自動計測を始めると機器に「Application Error」が出る
 - 修正: 機器の結果表(`Results.csv`)が大きくなると、読み取りで機器のソフト(`BrukerS1.exe`)が落ちていた。全体を一度に頼んでいたのが原因。Instrument Tools と同じ 130,048 バイトずつに分けて読むようにした(`instrument_files.Instrument.get`)。照射の前の読み取りと、測定後の取り込み(pdz・`Results.csv`)の両方に効く。
 - テスト用データで確認(logic 200/200)。

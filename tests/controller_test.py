@@ -91,7 +91,7 @@ def connect(host=None, source=None, refused_wait=None):
         dl.LINK = lk
     return lk
 dc.connect_link = connect
-ctl_mod.results_rows = lambda **k: list(dev.records)
+ctl_mod.pdz_rows = lambda **k: list(dev.records)
 fetched, fetch_fail = [], {"on": False}
 
 

@@ -15,7 +15,7 @@ dl.DeviceLink._recv_exact = staticmethod(rec)
 op = am.Operator()
 link = dl.current_link() or dl.LINK
 src = {"host": link.host, "source": link.source}
-last_no = max(inf.file_no(r) or 0 for r in inf.results_rows(**src))
+last_no = max(inf.file_no(r) or 0 for r in inf.pdz_rows(**src))
 print("開始前の最後の No:", last_no)
 rows = []
 def on_result(r):
@@ -24,7 +24,7 @@ def on_stage(s): stages.append((time.time(), s))
 t0 = time.time()
 try:
     am.run_plan(op, plan, set_each=set_each, on_result=on_result, on_stage=on_stage,
-                results_after=lambda no: [r for r in inf.results_rows(**src) if (inf.file_no(r) or 0) > no], last_no=last_no)
+                results_after=lambda no: inf.pdz_rows(after=no, **src), last_no=last_no)
 except Exception as e:
     print("例外:", type(e).__name__, e)
 # 照射中の区間の 0x19 の間隔

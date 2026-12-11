@@ -688,7 +688,7 @@ def stopped_result(op: Operator, wait: float = STOP_READ_S) -> dict:
 # ================================================================ 接続が切れたときの再開
 RESUME_WAIT_S = 600    # 測定の途中で接続が切れたとき、つなぎ直しを待つ上限(本体画面の「接続」で、同じ機器へつなぎ直すのを待つ)
 RESUME_MAX = 3         # 1回の測定でつなぎ直して再開する上限
-RESULTS_RETRY = 5      # 機器の結果表に新しい行が現れるまで読み直す回数(1 秒おき)
+RESULTS_RETRY = 5      # 機器に新しい回の pdz が現れるまで読み直す回数(1 秒おき)
 STEP = {"t0": None, "app": ""}    # 今の回で照射を始めた時刻(measure がトリガーの前に入れる。None = まだ照射していない)とモード
 LOGIN_EVENT = threading.Event()   # 再開を待つ間の「ログイン」(GUI が request_login で知らせる)
 LOGIN_CODE = [""]
@@ -758,8 +758,8 @@ def _same_app(a: str, b: str) -> bool:
 def resume_step(op: Operator, app: str, seconds: float, t0: float, results_after, last_no) -> dict | None:
     """照射を始めた後に接続が切れた回を、つなぎ直した後に決める。戻り値: 結果(measure と同じ形)/ None(照射されていない → やり直す)
       - 測定中・結果画面: そのまま続ける(結果画面から No と時間を読む)
-      - それ以外(ログイン画面など。結果画面が消えた): 機器の結果表で、前の No より後の行を探す。1行でアプリ名が同じなら
-        その回の結果(No = File #、時間 = ElapsedTime)。無ければ照射されていない。2行以上・アプリ名が違えば機器エラー"""
+      - それ以外(ログイン画面など。結果画面が消えた): 機器の pdz で、前の No より後の回を探す。1件でアプリ名が同じなら
+        その回の結果(No = File #、時間 = pdz の中の測定時間)。無ければ照射されていない。2件以上・アプリ名が違えば機器エラー"""
     st = op.state()
     if st in ("measuring", "result"):
         say(f"  {'測定の続きを待ちます' if st == 'measuring' else '測定は終わっていました'}")
@@ -767,7 +767,7 @@ def resume_step(op: Operator, app: str, seconds: float, t0: float, results_after
     if op.trigger_state() == "release":            # 測定中でないのに引かれたまま: 離す
         stop_irradiation(op)
     if results_after is None or last_no is None:
-        raise DeviceError(f"接続が切れている間に結果画面が消えました(現在: {st})。機器の結果表を読めないので、この回の結果を確かめられません")
+        raise DeviceError(f"接続が切れている間に結果画面が消えました(現在: {st})。機器の記録を読めないので、この回の結果を確かめられません")
     rows = []
     for i in range(RESULTS_RETRY):
         rows = results_after(last_no)
@@ -779,7 +779,7 @@ def resume_step(op: Operator, app: str, seconds: float, t0: float, results_after
         say("  機器の記録に新しい測定が無いので、照射されていません。この回をやり直します")
         return None
     if len(rows) > 1 or not _same_app(rows[0].get("Application", ""), app):
-        raise DeviceError(f"接続が切れている間の測定を確かめられません(機器の結果表に新しい行 {len(rows)} 件: "
+        raise DeviceError(f"接続が切れている間の測定を確かめられません(機器に新しい回 {len(rows)} 件: "
                           + ", ".join(f"No.{r.get('File #', '?')} {r.get('Application', '?')}" for r in rows) + ")")
     r = rows[0]
     say(f"  接続が切れている間に測定が終わっていました(機器の記録: No.{r.get('File #', '').strip()})")
@@ -826,7 +826,7 @@ def run_plan(op: Operator, plan: list[tuple[str, list[float]]], set_each: bool =
     on_stage は各測定の段階("切替中" / "設定中" / "照射中")を知らせる。
     接続が切れたら(ConnectionError・TimeoutError)、中断せずに本体画面のつなぎ直しを待って続きから再開する
     (on_wait("offline" / "login" / "login_failed" / "booting" / "safety" / "resumed") で知らせる。wait_reconnect・resume_step・
-    ensure_ready)。照射を始めた後に切れて結果画面が消えていたら、results_after(前の No) が返す機器の結果表の行で決める
+    ensure_ready)。照射を始めた後に切れて結果画面が消えていたら、results_after(前の No) が返す機器の pdz の回で決める
     (last_no = 開始のときの最後の No。測定が終わるたびに進める)。
     途中で蓋が開いたら(lid_opened)、照射中はトリガーを離して LidOpen で止める(その回は失敗「機器エラー」)。
     AbortError/Cancelled/TimeoutError は呼び出し側で処理する"""

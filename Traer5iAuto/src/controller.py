@@ -14,7 +14,7 @@ import auto_measure as am
 import device_link as dl
 import lid_sensor
 from gui_config import CONTINUE_MODES, READY_STATES, START_MODES, UI
-from instrument_files import RESULTS, fetch_measurements, file_no, results_rows
+from instrument_files import RESULTS, fetch_measurements, file_no, pdz_rows
 from ledger_core import LedgerBook, keys_of
 import results_core as rc
 from refs_core import RefBook
@@ -912,15 +912,15 @@ class Controller:
 
     def _results_after(self, last_no: int) -> list[dict]:
         link = dl.current_link() or dl.LINK
-        rows = results_rows(**({"host": link.host, "source": link.source} if link else {}))
-        return [r for r in rows if (file_no(r) or 0) > last_no]
+        return pdz_rows(after=last_no, **({"host": link.host, "source": link.source} if link else {}))
 
     def _last_no(self) -> int | None:
         try:
-            nos = [file_no(r) for r in self._results_after(-1)]
-            return max((n for n in nos if n is not None), default=0)
+            link = dl.current_link() or dl.LINK
+            rows = pdz_rows(**({"host": link.host, "source": link.source} if link else {}))   # 名前だけ(中身は読まない)
+            return max((file_no(r) for r in rows), default=0)
         except Exception as e:
-            self.post(self._log, f"詳細: 機器の結果表を読めませんでした({e})。途中で切れたときに結果画面が消えていると再開できません")
+            self.post(self._log, f"詳細: 機器のファイル一覧を読めませんでした({e})。途中で切れたときに結果画面が消えていると再開できません")
             return None
 
     def _run(self, plan, set_each: bool, folder: str):

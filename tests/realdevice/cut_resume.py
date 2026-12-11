@@ -7,7 +7,7 @@ plan = am.parse_plan(sys.argv[1]); cut_after = float(sys.argv[2]); gap = float(s
 op = am.Operator(); dl.IN_USE = True
 link = dl.LINK; host, source = link.host, link.source
 src = {"host": host, "source": source}
-last_no = max(inf.file_no(r) or 0 for r in inf.results_rows(**src))
+last_no = max(inf.file_no(r) or 0 for r in inf.pdz_rows(**src))
 print("開始前の最後の No:", last_no)
 state = {}
 def cutter():
@@ -28,7 +28,7 @@ def on_result(r): print("結果:", {k: r.get(k) for k in ("app", "set_s", "inst_
 threading.Thread(target=cutter, daemon=True).start()
 try:
     am.run_plan(op, plan, on_result=on_result, on_stage=on_stage, on_wait=lambda k: print("待ち:", k),
-                results_after=lambda no: [r for r in inf.results_rows(**src) if (inf.file_no(r) or 0) > no], last_no=last_no)
+                results_after=lambda no: inf.pdz_rows(after=no, **src), last_no=last_no)
 except Exception as e:
     print("例外:", type(e).__name__, e)
 print("最後の状態:", op.state())

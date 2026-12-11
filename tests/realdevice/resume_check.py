@@ -1,4 +1,4 @@
-# 実機: ログイン画面のまま resume_step が機器の結果表から回を決められるか(照射なし・トリガーの命令は送れないようにする)
+# 実機: ログイン画面のまま resume_step が機器の記録から回を決められるか(照射なし・トリガーの命令は送れないようにする)
 import sys, time
 import os
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Traer5iAuto", "src"))
@@ -10,10 +10,10 @@ op = am.Operator()
 print("状態:", op.state())
 link = dl.current_link() or dl.LINK
 src = {"host": link.host, "source": link.source} if link else {}
-rows = inf.results_rows(**src)
+rows = inf.pdz_rows(**src)
 last = rows[-1]; n = inf.file_no(last)
-print("結果表", len(rows), "行・最後:", last.get("File #"), last.get("Application"), last.get("ElapsedTime"))
-after = lambda no: [r for r in inf.results_rows(**src) if (inf.file_no(r) or 0) > no]
+print("機器の記録", len(rows), "件・最後:", last.get("File #"), last.get("Application"))
+after = lambda no: inf.pdz_rows(after=no, **src)
 app = last.get("Application")
 am.RESULTS_RETRY = 1
 cases = [("最後の1つ前から・同じモード", app, n - 1), ("最後から(新しい行なし)", app, n),

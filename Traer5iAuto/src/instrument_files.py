@@ -13,7 +13,7 @@ Instrument Tools が接続中だと、機器は応答しない。先に Instrume
 """
 from __future__ import annotations
 
-import csv, datetime as dt, io, os, socket, struct, sys, time
+import datetime as dt, os, socket, struct, sys, time
 from dataclasses import dataclass
 
 from storage import TRACER_DIR, use_base, write_atomic
@@ -193,26 +193,34 @@ def fetch_measurements(folder: str, sample_nos: list[str], retries=5, wait=1.0,
     return saved, [want[n] for n in want if n not in found]
 
 
-def results_rows(connect=None, host=HOST, source=None) -> list[dict]:
-    """機器で測った回の一覧(読むだけ。保存しない)。結果表(Results.csv)の行(列は File #, Application, ElapsedTime など)に、
-    結果表に載らない回(pdz だけがある。Spectrometer Mode の回は結果表に行が無い: 2026-11-13 実機)を
-    {"File #": No, "Application": pdz の名前のモード, "ElapsedTime": ""} として足し、No の順に並べる。
-    測定の途中で接続が切れたとき、その回が終わっていたかを確かめるのに使う(auto_measure.resume_step。開始のときの最後の No も)"""
+def pdz_time(data: bytes) -> str:
+    """pdz の中の測定時間(秒。結果画面の「時間」・結果表の ElapsedTime と同じ値)。読めなければ ""。
+    pdz は [型 2 バイト・長さ 4 バイト・中身] の記録の並びで、型 2 の中身の 40 バイト目の float"""
+    i = 0
+    while i + 6 <= len(data):
+        kind, n = struct.unpack_from("<HI", data, i)
+        if kind == 2 and n >= 44 and i + 50 <= len(data):
+            return f"{struct.unpack_from('<f', data, i + 46)[0]:.1f}"
+        i += 6 + n
+    return ""
+
+
+def pdz_rows(after: int | None = None, connect=None, host=HOST, source=None) -> list[dict]:
+    """機器で測った回の一覧(読むだけ。保存しない)。pdz の名前から {"File #": No, "Application": モード, "ElapsedTime": ""} を
+    No の順に並べる。結果表(Results.csv)は読まない。after を渡すと、その No より後の回だけにして、pdz を読んで
+    ElapsedTime を入れる。測定の途中で接続が切れたとき、その回が終わっていたかを確かめるのに使う
+    (auto_measure.resume_step。開始のときの最後の No も)"""
     connect = connect or (lambda: Instrument(host, source=source))
+    rows = []
     with connect() as inst:
-        data = inst.get(f"{DATA_DIR}\\{RESULTS}")
-        entries = inst.list(DATA_DIR)
-    try:
-        text = data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        text = data.decode("cp932", "replace")
-    rows = [{k.strip(): (v or "").strip() for k, v in r.items() if k} for r in csv.DictReader(io.StringIO(text))]
-    rows = [r for r in rows if file_no(r) is not None]          # 結果表には途中に見出しの行が繰り返し入る
-    have = {file_no(r) for r in rows}
-    for e in entries:
-        head, _, rest = e.name.partition("-")
-        if not e.is_dir and e.name.lower().endswith(".pdz") and head.isdigit() and int(head) not in have:
-            rows.append({"File #": str(int(head)), "Application": rest[:-4], "ElapsedTime": ""})
+        for e in inst.list(DATA_DIR):
+            head, _, rest = e.name.partition("-")
+            if e.is_dir or not e.name.lower().endswith(".pdz") or not head.isdigit():
+                continue
+            if after is not None and int(head) <= after:
+                continue
+            took = "" if after is None else pdz_time(inst.get(f"{DATA_DIR}\\{e.name}"))
+            rows.append({"File #": str(int(head)), "Application": rest[:-4], "ElapsedTime": took})
     return sorted(rows, key=file_no)
 
 

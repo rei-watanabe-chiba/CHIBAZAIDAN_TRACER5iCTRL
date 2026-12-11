@@ -11,7 +11,7 @@ auto_measure.measure / run_plan が
 """
 from __future__ import annotations
 
-import os, sys, threading, time as _time, traceback
+import os, sys, threading, time as _time, traceback, struct
 
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Traer5iAuto", "src")   # テスト対象のコード
 sys.path.insert(0, ROOT)
@@ -1515,24 +1515,32 @@ def main() -> int:
         except am.AbortError as e:
             check("安全上限: 終わらなければ 表の時間+600秒で中断", Clock.t >= 0 and "600" in str(e), e)
 
-        # ---- 機器で測った回の一覧: 結果表 + 結果表に載らない回(Spectrometer Mode は pdz だけ。2026-11-13 実機)
+        # ---- 機器で測った回の一覧: pdz の名前と中の測定時間だけ(結果表は読まない)
+        def pdz(sec):
+            rec = lambda kind, body: struct.pack("<HI", kind, len(body)) + body
+            return rec(1, b"x" * 8) + rec(2, b"\0" * 40 + struct.pack("<f", sec) + b"\0" * 4)
+        read = []
         class FakeInst:
             def __enter__(self): return self
             def __exit__(self, *a): return False
             def get(self, path):
-                return ("File #,Application,ElapsedTime\r\n796,Glass Dual, 20.0\r\nFile #,Application,ElapsedTime\r\n"
-                        "798,Obsidian, 12.0\r\n").encode("utf-8-sig")
+                read.append(path.split(chr(92))[-1])
+                return pdz(20.0 if "00796" in path else 12.0) if "00797" not in path else b""
             def list(self, folder):
                 E = lambda n, d=False: inf.Entry(n, 1, None, d)
-                return [E("00796-Glass Dual.pdz"), E("00797-Spectrometer Mode.pdz"), E("00798-Obsidian.pdz"),
+                return [E("00798-Obsidian.pdz"), E("00796-Glass Dual.pdz"), E("00797-Spectrometer Mode.pdz"),
                         E("Results.csv"), E("00799-X.pdz", True), E("readme.pdz")]
-        rr = inf.results_rows(connect=FakeInst)
-        check("結果表: 見出しの繰り返しを除き、結果表に載らない pdz だけの回(Spectrometer Mode)を時間なしで足して No の順に並べる",
+        rr = inf.pdz_rows(connect=FakeInst)
+        check("機器の記録: 開始のときは pdz の名前だけを No の順に並べ、ファイルは読まない",
               [(r["File #"], r["Application"], r["ElapsedTime"]) for r in rr]
-              == [("796", "Glass Dual", "20.0"), ("797", "Spectrometer Mode", ""), ("798", "Obsidian", "12.0")], rr)
+              == [("796", "Glass Dual", ""), ("797", "Spectrometer Mode", ""), ("798", "Obsidian", "")] and not read, (rr, read))
+        rr = inf.pdz_rows(after=796, connect=FakeInst)
+        check("機器の記録: 前の No より後の pdz だけを読み、中の測定時間を入れる(読めなければ空)。結果表は読まない",
+              [(r["File #"], r["ElapsedTime"]) for r in rr] == [("797", ""), ("798", "12.0")]
+              and sorted(read) == ["00797-Spectrometer Mode.pdz", "00798-Obsidian.pdz"], (rr, read))
         sp = am.resume_step(type("Op", (), {"state": lambda self: "login", "trigger_state": lambda self: "released"})(),
-                            "Spectrometer Mode", 10, Clock.t, lambda no: [r for r in rr if int(r["File #"]) > no][:1], 796)
-        check("再開: 結果画面が消えても、結果表に載らない回(pdz だけ)を測り終えた回として読む(時間は分からない → 接続エラー)",
+                            "Spectrometer Mode", 10, Clock.t, lambda no: rr[:1], 796)
+        check("再開: 測定時間が読めない回は「接続エラー」にする",
               sp and sp.get("sample_no") == "797" and sp.get("inst_time") == ""
               and am.failure({"set_s": 10.0, "inst_time": "", "app": "Spectrometer Mode"}, True, "cut") == am.FAIL_CUT, sp)
         # ---- 「画面更新」: 途中の画面と結果画面はメイン画面へ戻す(テンキー・測定中は戻さない)
