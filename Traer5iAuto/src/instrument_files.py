@@ -24,6 +24,7 @@ CMD_FILE = "BrukerCommandFile.CMD"
 READ_COMMANDS = ("GetFileList ", "GetFileStatus ", "GetSerialNumber")   # $FW で送ってよいコマンド
 ALLOWED_PREFIXES = (b"$OW ", b"$FW ", b"$CF", b"$OR ", b"$FR ")
 CR = b"\r"
+FR_BLOCK = 130048                        # $FR 1 回で読む上限(Instrument Tools と同じ)。一度に全部を頼むと、大きいファイルで機器のソフトが落ちる
 RECORD = 300                             # 一覧の1件(WIN32_FIND_DATA 相当、ファイル名は ASCII 260)
 
 
@@ -133,23 +134,28 @@ class Instrument:
                 out.append(Entry(name, (hi << 32) | lo, _filetime(mtime), bool(attr & 0x10)))
         return out
 
-    # ---- ファイル取得($OR → $FR → $CF)
+    # ---- ファイル取得($OR → $FR を FR_BLOCK ずつ → $CF)
     def get(self, remote: str) -> bytes:
         name = remote.encode("ascii")
         self._send(b"$OR %d, " % len(name) + name + CR)
         size = int(self._expect(b"!OR", self._recv(until=CR, timeout=5))[4:].strip())
-        self._send(b"$FR %d" % size + CR)
-        head = self._recv(size=16, timeout=10)                  # "!FR <size>, " + CRC(1バイト) + CR + データ
-        self._expect(b"!FR", head)
-        p = head.index(b", ") + 2                               # CRC の位置(CRC 自体が 0x0D のこともある)
-        n, crc = int(head[4:p - 2]), head[p]
-        data = head[p + 2:]
-        data += self._recv(size=n - len(data), timeout=60) if len(data) < n else b""
+        blocks, got = [], 0
+        while got < size:
+            blocks.append(self._read_block(min(FR_BLOCK, size - got)))
+            got += len(blocks[-1])
         self._send(b"$CF" + CR)
         self._recv(until=CR, timeout=5)
-        data = data[:n]
-        if len(data) != size or _crc(data) != crc:
-            raise RuntimeError(f"受信データが壊れています(サイズ {len(data)}/{size}, CRC {_crc(data)}/{crc})")
+        return b"".join(blocks)
+
+    def _read_block(self, want: int) -> bytes:
+        """$FR <want> を 1 回送り、その分を受け取る。返事は "!FR <want>, " + CRC(1バイト)+ CR + データ(CRC はこの分だけの和)"""
+        self._send(b"$FR %d" % want + CR)
+        head_len = len(b"!FR %d, " % want) + 2
+        resp = self._recv(size=head_len + want, timeout=60)
+        self._expect(b"!FR", resp)
+        data, crc = resp[head_len:head_len + want], resp[head_len - 2] if len(resp) >= head_len else -1
+        if len(data) != want or _crc(data) != crc:
+            raise RuntimeError(f"受信データが壊れています(サイズ {len(data)}/{want}, CRC {_crc(data)}/{crc})")
         return data
 
 

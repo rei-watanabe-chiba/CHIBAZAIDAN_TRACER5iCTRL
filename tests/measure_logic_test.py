@@ -271,6 +271,42 @@ def fetch_tests():
         check("取込: 機器に無い No は知らせて、ある分は取り込む", missing == ["999"] and len(saved) == 2, (saved, missing))
     finally:
         shutil.rmtree(d, ignore_errors=True)
+    get_tests()
+
+
+def get_tests():
+    """55000 のファイル取得: $FR は 130,048 バイトずつ頼む(一度に全部を頼むと機器のソフトが落ちる。2026-12-11 実機)"""
+    body = bytes(range(256)) * 700                              # 179,200 バイト(CR も含む)
+
+    class Wire:
+        def __init__(self):
+            self.sent, self.out, self.pos = [], b"", 0
+
+        def settimeout(self, t):
+            pass
+
+        def sendall(self, b):
+            self.sent.append(b)
+            if b.startswith(b"$OR "):
+                self.out += b"!OR %d\r" % len(body)
+            elif b.startswith(b"$FR "):
+                n = int(b[4:-1])
+                part, self.pos = body[self.pos:self.pos + n], self.pos + n
+                self.out += b"!FR %d, " % len(part) + bytes([inf._crc(part)]) + b"\r" + part
+            elif b.startswith(b"$CF"):
+                self.out += b"!CF\r"
+
+        def recv(self, n):
+            b, self.out = self.out[:5000], self.out[5000:]      # 分けて届く
+            return b
+
+    inst = inf.Instrument.__new__(inf.Instrument)
+    inst.verbose, inst.sock = False, Wire()
+    data = inst.get(r"\BRUKER\Data\Results.csv")
+    asked = [c for c in inst.sock.sent if c.startswith(b"$FR ")]
+    check("取得: 大きいファイルは 130,048 バイトずつ読んで 1 つにつなぐ",
+          data == body and asked == [b"$FR 130048\r", b"$FR %d\r" % (len(body) - 130048)], (len(data), asked))
+    check("取得: 最後に閉じる($CF)", inst.sock.sent[-1] == b"$CF\r", inst.sock.sent[-1])
 
 
 def detect_tests():
